@@ -521,6 +521,23 @@ def init_db():
                     )
                 ''')
 
+                # ---------------- Vent deletion requests ----------------
+                # Authors can no longer delete a vent themselves: they send a request with a reason
+                # and an admin approves or rejects it.
+                c.execute('''
+                    CREATE TABLE IF NOT EXISTS delete_requests (
+                        request_id SERIAL PRIMARY KEY,
+                        post_id INTEGER NOT NULL,
+                        requester_id TEXT NOT NULL,
+                        reason TEXT NOT NULL,
+                        status TEXT DEFAULT 'pending',
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        reviewed_by TEXT,
+                        reviewed_at TIMESTAMP
+                    )
+                ''')
+                c.execute("CREATE INDEX IF NOT EXISTS idx_delete_requests_post ON delete_requests (post_id, status)")
+
                 # User reports store the reported user's Telegram ID in target_id, and
                 # Telegram IDs can exceed the 32-bit INTEGER range, so widen the column.
                 c.execute("""
@@ -1516,6 +1533,7 @@ PREMIUM_LABEL_RULES = [(re.compile(p, re.I), k) for p, k in [
     (r'^(block|yes, block|ban|banned users)\b', 'ic_block'),
     (r'^yes, report|^report|^warn|^review reports|^pending reports|^back to reports', 'ic_warn'),
     (r'^warning history', 'ic_history'),
+    (r'^(pending deletions|request deletion)', 'act_delete'),
     (r'^(delete|yes, delete|remove|recently deleted)', 'act_delete'),
     (r'^restore', 'ic_refresh'),
     (r'^(edit|type reason)', 'act_edit'),
@@ -2416,37 +2434,85 @@ async def channel_restore_post(context, post):
         return False
 
 
-async def perform_author_delete(update, context, user_id, post_id, from_page):
-    """An author deletes their own published vent. It always leaves a 'deleted by the author'
-    placeholder and can be restored for RESTORE_WINDOW_HOURS."""
-    query = update.callback_query
-    post = await db_fetch_one_async("SELECT * FROM posts WHERE post_id = %s", (post_id,))
-    if not post or str(post['author_id']) != str(user_id):
-        await query.answer("You can only delete your own posts", show_alert=True)
-        return
-    if post.get('deleted'):
-        await query.answer("This post is already deleted", show_alert=True)
-        return
+# ---------------- Vent deletion requests ----------------
+# Only an admin can delete a vent. An author sends a request with a reason; the admin is notified
+# and approves or rejects it. (Vents an author deleted before this change can still be restored.)
 
-    if post.get('channel_message_id'):
-        await channel_show_placeholder(context, post, False)
-    changed = await asyncio.to_thread(soft_delete_post, post_id, 'author')
-    if not changed:
-        await query.answer("This post is already deleted", show_alert=True)
-        return
+def create_delete_request(post_id, requester_id, reason):
+    """Store a deletion request. Returns request_id, or None if this vent already has a pending one."""
+    if db_fetch_one("SELECT 1 FROM delete_requests WHERE post_id = %s AND status = 'pending'", (int(post_id),)):
+        return None
+    row = db_execute(
+        "INSERT INTO delete_requests (post_id, requester_id, reason) VALUES (%s, %s, %s) RETURNING request_id",
+        (int(post_id), str(requester_id), reason), fetchone=True)
+    return row['request_id'] if row else None
 
-    await query.answer("Post deleted")
-    try:
-        await context.bot.send_message(
-            query.message.chat_id,
-            f"Your vent was deleted.\n\nChanged your mind? You can restore it for "
-            f"{RESTORE_WINDOW_HOURS} hours.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
-                "Restore vent", callback_data=f"restore_post_{post_id}_{from_page}")]])
-        )
-    except Exception as e:
-        logger.error(f"Could not send the restore prompt: {e}")
-    await show_previous_posts(update, context, from_page)
+
+def decide_delete_request(request_id, admin_id, status):
+    """Atomically move a pending request to 'approved'/'rejected'. Returns the row, or None if it
+    was already decided (so a double tap or two admins can't both act on it)."""
+    return db_fetch_one("""
+        UPDATE delete_requests
+        SET status = %s, reviewed_by = %s, reviewed_at = NOW()
+        WHERE request_id = %s AND status = 'pending'
+        RETURNING *
+    """, (status, str(admin_id), int(request_id)))
+
+
+def reopen_delete_request(request_id):
+    db_execute("UPDATE delete_requests SET status = 'pending', reviewed_by = NULL, reviewed_at = NULL "
+               "WHERE request_id = %s", (int(request_id),))
+
+
+def notify_admin_of_delete_request(request_id, post_id, reason):
+    """DM the admin the request with Approve / Reject buttons. Sync + fire-and-forget so both the
+    bot and the Flask mini-app can call it."""
+    if not ADMIN_ID:
+        logger.warning(f"Delete request #{request_id} created but ADMIN_ID is not set")
+        return
+    post = db_fetch_one(
+        "SELECT content, media_type, vent_number, author_id FROM posts WHERE post_id = %s", (int(post_id),))
+    label = f"Vent - {post['vent_number']:03d}" if post and post.get('vent_number') else f"Vent #{post_id}"
+    author = get_user_cached(post['author_id']) if post else None
+    author_name = get_display_name(author) if author else "Unknown"
+    snippet = ((post or {}).get('content') or '').strip() or '[media/attachment]'
+    snippet = snippet[:200] + ('...' if len(snippet) > 200 else '')
+    text = (f"<b>Deletion request #{request_id}</b>\n"
+            f"{html.escape(label)}\n"
+            f"From: {html.escape(author_name)}\n"
+            f"Reason: {html.escape(reason)}\n\n"
+            f"<blockquote>{html.escape(snippet)}</blockquote>\n\n"
+            f"You can also find it under Admin Panel → Pending Deletions.")
+    markup = {"inline_keyboard": [
+        [{"text": "Approve (delete)", "callback_data": f"delreq_approve_{request_id}"},
+         {"text": "Reject", "callback_data": f"delreq_reject_{request_id}"}],
+        [{"text": "🛡 Moderate author", "callback_data": f"mod_post_{post_id}"}],
+    ]}
+
+    def _send():
+        res = send_telegram_message_sync(ADMIN_ID, text, parse_mode='HTML', reply_markup=markup)
+        if not res or not res.get('ok'):
+            logger.error(f"Could not notify admin of delete request #{request_id}: {res}")
+
+    _fire_and_forget(_send)
+
+
+async def admin_remove_post(context, post):
+    """Delete a vent on an admin's decision. A published vent leaves a 'removed by an admin'
+    placeholder (author can't restore it); a never-published one is deleted outright.
+    Returns True if something changed."""
+    post_id = post['post_id']
+    if post.get('approved'):
+        if not await asyncio.to_thread(soft_delete_post, post_id, 'admin'):
+            return False
+        if post.get('channel_message_id'):
+            await channel_show_placeholder(context, post, by_admin=True, remove_media=True)
+    else:
+        if not await asyncio.to_thread(delete_post_cascade, [post_id]):
+            return False
+    calculate_user_rating.cache_clear()
+    _leaderboard_cache_bust()
+    return True
 
 
 async def _recently_deleted_button(user_id):
@@ -4888,9 +4954,17 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ) AS active_users
     '''))
     active_count = active_today['count'] if active_today else 0
+
+    del_row = (await db_fetch_one_async("""
+        SELECT COUNT(*) AS count FROM delete_requests dr
+        JOIN posts p ON p.post_id = dr.post_id
+        WHERE dr.status = 'pending' AND COALESCE(p.deleted, FALSE) = FALSE
+    """))
+    pending_deletions = del_row['count'] if del_row else 0
     
     keyboard = [
         [InlineKeyboardButton(f"Pending Posts ({pending_count})", callback_data='admin_pending')],
+        [InlineKeyboardButton(f"Pending Deletions ({pending_deletions})", callback_data='admin_delreqs')],
         [InlineKeyboardButton(f"Users: {users_count}", callback_data='admin_users')],
         [InlineKeyboardButton("Statistics", callback_data='admin_stats')],
         [InlineKeyboardButton("Send Broadcast", callback_data='admin_broadcast')],
@@ -4905,6 +4979,7 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"*Admin Panel*\n\n"
         f"*Quick Stats:*\n"
         f"• Pending Posts: {pending_count}\n"
+        f"• Pending Deletions: {pending_deletions}\n"
         f"• Total Users: {users_count}\n"
         f"• Active Today: {active_count}\n\n"
         f"Select an option below:"
@@ -5701,6 +5776,74 @@ async def show_pending_posts(update: Update, context: ContextTypes.DEFAULT_TYPE,
         await update.message.reply_text(footer_text, reply_markup=nav_markup)
 
 
+DELREQ_PAGE_SIZE = 5
+
+
+async def show_delete_requests(update: Update, context: ContextTypes.DEFAULT_TYPE, page: int = 1):
+    """Admin panel: pending vent deletion requests, each with Approve / Reject."""
+    query = update.callback_query
+    user_id = str(update.effective_user.id)
+    if not await _is_admin_user(user_id):
+        if query:
+            await query.answer("You don't have permission to access this.", show_alert=True)
+        return
+    if query:
+        await query.answer()
+    msg = query.message if query else update.message
+    page = max(1, page)
+
+    rows = await db_fetch_all_async("""
+        SELECT dr.request_id, dr.post_id, dr.reason, dr.created_at,
+               p.content, p.media_type, p.vent_number,
+               u.anonymous_name, u.sex, u.avatar_emoji,
+               COUNT(*) OVER () AS total_count
+        FROM delete_requests dr
+        JOIN posts p ON p.post_id = dr.post_id
+        LEFT JOIN users u ON u.user_id = dr.requester_id
+        WHERE dr.status = 'pending' AND COALESCE(p.deleted, FALSE) = FALSE
+        ORDER BY dr.created_at DESC, dr.request_id DESC
+        LIMIT %s OFFSET %s
+    """, (DELREQ_PAGE_SIZE, (page - 1) * DELREQ_PAGE_SIZE)) or []
+
+    if not rows and page > 1:
+        return await show_delete_requests(update, context, page=1)
+    if not rows:
+        await msg.reply_text(
+            "No pending deletion requests.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Admin Panel", callback_data='admin_panel')]]))
+        return
+
+    total = int(rows[0]['total_count'])
+    total_pages = max(1, (total + DELREQ_PAGE_SIZE - 1) // DELREQ_PAGE_SIZE)
+
+    for r in rows:
+        label = f"Vent - {r['vent_number']:03d}" if r.get('vent_number') else f"Vent #{r['post_id']}"
+        snippet = (r['content'] or '').strip() or f"[{r.get('media_type') or 'media'}]"
+        snippet = snippet[:300] + ('...' if len(snippet) > 300 else '')
+        text = (f"<b>Deletion request #{r['request_id']}</b>\n"
+                f"{html.escape(label)}\n"
+                f"From: {html.escape(get_display_name(r))}\n"
+                f"Requested: {_feed_time_ago(r['created_at'])}\n"
+                f"Reason: {html.escape(r['reason'])}\n\n"
+                f"<blockquote>{html.escape(snippet)}</blockquote>")
+        kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton("Approve (delete)", callback_data=f"delreq_approve_{r['request_id']}"),
+             InlineKeyboardButton("Reject", callback_data=f"delreq_reject_{r['request_id']}")],
+            [InlineKeyboardButton("🛡 Moderate author", callback_data=f"mod_post_{r['post_id']}")],
+        ])
+        await msg.reply_text(text, reply_markup=kb, parse_mode=ParseMode.HTML)
+
+    nav = []
+    if page > 1:
+        nav.append(InlineKeyboardButton("◀ Prev", callback_data=f"admin_delreqs_{page - 1}"))
+    nav.append(InlineKeyboardButton(f"{page}/{total_pages}", callback_data="noop"))
+    if page < total_pages:
+        nav.append(InlineKeyboardButton("Next ▶", callback_data=f"admin_delreqs_{page + 1}"))
+    await msg.reply_text(
+        f"Showing {len(rows)} of {total} pending deletion request(s)",
+        reply_markup=InlineKeyboardMarkup([nav, [InlineKeyboardButton("Admin Panel", callback_data='admin_panel')]]))
+
+
 async def toggle_bulk_delete_select(update: Update, context: ContextTypes.DEFAULT_TYPE, post_id: int):
     """Check/uncheck a single pending post for the next bulk-delete run. Selection
     is kept in user_data so it survives paging through the pending-posts list."""
@@ -5894,10 +6037,164 @@ async def toggle_post_explicit(update: Update, context: ContextTypes.DEFAULT_TYP
 
     await query.answer("Marked as explicit" if new_explicit else "Unmarked as explicit")
 
+# Posts currently being approved/rejected. Guards against the same post being decided twice at once
+# (two admins, or the bot button and the Mini App). The lock is held only to touch the set, never
+# across an await, so it can't stall the event loop.
+_DECISIONS_IN_FLIGHT = set()
+_DECISIONS_LOCK = threading.Lock()
+
+
+def _claim_decision(post_id):
+    with _DECISIONS_LOCK:
+        if post_id in _DECISIONS_IN_FLIGHT:
+            return False
+        _DECISIONS_IN_FLIGHT.add(post_id)
+        return True
+
+
+def _release_decision(post_id):
+    with _DECISIONS_LOCK:
+        _DECISIONS_IN_FLIGHT.discard(post_id)
+
+
+async def publish_pending_post(bot, post_id: int, admin_id: str):
+    """Publish a pending post to the channel and mark it approved. Shared by the bot's Approve
+    button and the Mini App so both behave identically (vent number, channel message, thread reply,
+    author notification, cache busting).
+
+    Returns {'ok': True, 'post': row, 'vent_display': str, 'categories': [..]} or
+    {'ok': False, 'error': code} with code in: not_found, already_approved, busy,
+    unsupported_media, send_failed, db."""
+    if not _claim_decision(post_id):
+        return {'ok': False, 'error': 'busy'}
+    try:
+        post = (await db_fetch_one_async("SELECT * FROM posts WHERE post_id = %s", (post_id,)))
+        if not post or post.get('deleted'):
+            return {'ok': False, 'error': 'not_found'}
+        if post.get('approved'):
+            return {'ok': False, 'error': 'already_approved'}
+
+        media_type = post.get('media_type') or 'text'
+        if media_type not in ('text', 'photo', 'voice', 'audio'):
+            return {'ok': False, 'error': 'unsupported_media'}
+
+        max_vent = (await db_fetch_one_async("SELECT MAX(vent_number) as max_num FROM posts WHERE approved = TRUE"))
+        next_vent_number = ((max_vent or {}).get('max_num') or 0) + 1
+
+        cats_row = (await db_fetch_all_async("SELECT category_code FROM post_categories WHERE post_id = %s", (post_id,)))
+        categories = [row['category_code'] for row in cats_row]
+        hashtags = ' '.join([f"#{cat}" for cat in categories]) if categories else "#Other"
+        vent_display = f"Vent - {next_vent_number:03d}"
+
+        # View Post + Comments for explicit posts, Comments only otherwise
+        kb = build_channel_post_keyboard(post_id, 0, post.get('explicit', False))
+
+        # Thread continuation: reply to the original post's channel message
+        reply_to_message_id = None
+        if post.get('thread_from_post_id'):
+            original_post = (await db_fetch_one_async(
+                "SELECT channel_message_id FROM posts WHERE post_id = %s",
+                (post['thread_from_post_id'],)
+            ))
+            if original_post and original_post['channel_message_id']:
+                reply_to_message_id = original_post['channel_message_id']
+
+        body_html = EXPLICIT_WARNING_HTML if post.get('explicit') else html.escape(post['content'])
+        channel_text = (
+            f"{vent_header_html(vent_display, post.get('revealed_sex'))}\n\n"
+            f"{body_html}\n\n"
+            f"━━━━━━━━━━━━━━━\n"
+            f"{html.escape(hashtags)}\n"
+            f"<a href='https://t.me/christianvent'>Telegram</a> | <a href='https://t.me/{BOT_USERNAME}'>Bot</a>"
+        )
+
+        try:
+            if media_type == 'text':
+                msg = await bot.send_message(
+                    chat_id=CHANNEL_ID, text=channel_text, parse_mode=ParseMode.HTML,
+                    reply_markup=kb, reply_to_message_id=reply_to_message_id,
+                    disable_web_page_preview=True
+                )
+            else:
+                sender = getattr(bot, f"send_{media_type}")  # send_photo / send_voice / send_audio
+                msg = await sender(
+                    chat_id=CHANNEL_ID, **{media_type: post['media_id']},
+                    caption=channel_text, parse_mode=ParseMode.HTML,
+                    reply_markup=kb, reply_to_message_id=reply_to_message_id
+                )
+        except Exception as e:
+            logger.error(f"Could not publish post {post_id} to the channel: {e}")
+            return {'ok': False, 'error': 'send_failed'}
+
+        success = (await db_execute_async(
+            "UPDATE posts SET approved = TRUE, approved_at = CURRENT_TIMESTAMP, admin_approved_by = %s, "
+            "channel_message_id = %s, vent_number = %s WHERE post_id = %s",
+            (str(admin_id), msg.message_id, next_vent_number, post_id)
+        ))
+
+        # Clear Aura caches for real-time accuracy
+        calculate_user_rating.cache_clear()
+        _leaderboard_cache_bust()
+        format_aura.cache_clear()
+
+        if not success:
+            return {'ok': False, 'error': 'db'}
+
+        # Awaited (not a background task): the Mini App runs this in a short-lived event loop that
+        # would cancel a pending task as soon as the request returns.
+        try:
+            await bot.send_message(chat_id=post['author_id'], text="Your post has been approved and published!")
+        except Exception as e:
+            logger.warning(f"Could not notify author of approved post {post_id}: {e}")
+
+        return {'ok': True, 'post': post, 'vent_display': vent_display, 'categories': categories}
+    finally:
+        _release_decision(post_id)
+
+
+async def reject_pending_post(bot, post_id: int, admin_id: str, reason: str = None):
+    """Reject a pending post: delete it and tell the author (optionally with a reason). Only
+    pending posts can be rejected, an approved post must go through the delete flow instead.
+
+    Returns {'ok': True} or {'ok': False, 'error': code} (not_found, already_approved, busy, db)."""
+    if not _claim_decision(post_id):
+        return {'ok': False, 'error': 'busy'}
+    try:
+        post = (await db_fetch_one_async("SELECT * FROM posts WHERE post_id = %s", (post_id,)))
+        if not post:
+            return {'ok': False, 'error': 'not_found'}
+        if post.get('approved'):
+            return {'ok': False, 'error': 'already_approved'}
+
+        if reason and len(reason) > 200:
+            reason = reason[:197] + "..."
+
+        try:
+            deleted = await asyncio.to_thread(delete_post_cascade, [post_id])
+        except Exception as e:
+            logger.error(f"Could not delete rejected post {post_id}: {e}")
+            return {'ok': False, 'error': 'db'}
+        if not deleted:
+            return {'ok': False, 'error': 'not_found'}
+
+        notification_text = "Your post was not approved by the admin."
+        if reason:
+            notification_text += f"\n\n<b>Reason:</b> {html.escape(reason)}"
+        try:
+            await bot.send_message(chat_id=post['author_id'], text=notification_text,
+                                   parse_mode=ParseMode.HTML if reason else None)
+        except Exception as e:
+            logger.warning(f"Could not notify author of rejected post {post_id}: {e}")
+
+        return {'ok': True}
+    finally:
+        _release_decision(post_id)
+
+
 async def approve_post(update: Update, context: ContextTypes.DEFAULT_TYPE, post_id: int):
     query = update.callback_query
     user_id = str(update.effective_user.id)
-    
+
     # Verify admin permissions
     user = (await db_fetch_one_async("SELECT is_admin FROM users WHERE user_id = %s", (user_id,)))
     if not user or not user['is_admin']:
@@ -5906,134 +6203,28 @@ async def approve_post(update: Update, context: ContextTypes.DEFAULT_TYPE, post_
         except:
             await query.edit_message_text("You don't have permission to do this.")
         return
-    
-    # Get the post
-    post = (await db_fetch_one_async("SELECT * FROM posts WHERE post_id = %s", (post_id,)))
-    if not post:
-        try:
-            await query.answer("Post not found.", show_alert=True)
-        except:
-            await query.edit_message_text("Post not found.")
-        return
-    
+
     try:
-        # Get the next vent number FIRST
-        max_vent = (await db_fetch_one_async("SELECT MAX(vent_number) as max_num FROM posts WHERE approved = TRUE"))
-        next_vent_number = (max_vent['max_num'] or 0) + 1
-        
-        # Get categories for this post
-        cats_row = (await db_fetch_all_async("SELECT category_code FROM post_categories WHERE post_id = %s", (post_id,)))
-        categories = [row['category_code'] for row in cats_row]
-        hashtags = ' '.join([f"#{cat}" for cat in categories]) if categories else "#Other"
-        
-        # Create the vent number text (copyable format)
-        vent_display = f"Vent - {next_vent_number:03d}"
-        
-        caption_text = (
-            f"`{vent_display}`\n\n"
-            f"{post['content']}\n\n"
-            f"━━━━━━━━━━━━━━━\n"
-            f"{hashtags}\n"
-            f"[Telegram](https://t.me/christianvent)| [Bot](https://t.me/{BOT_USERNAME})"
-        )
-        
-        # Create the channel keyboard (View Post + Comments for explicit posts, Comments only otherwise)
-        kb = build_channel_post_keyboard(post_id, 0, post.get('explicit', False))
-        
-        # Check if this is a thread continuation
-        reply_to_message_id = None
-        if post['thread_from_post_id']:
-            # Get the original post's channel message ID
-            original_post = (await db_fetch_one_async(
-                "SELECT channel_message_id FROM posts WHERE post_id = %s", 
-                (post['thread_from_post_id'],)
-            ))
-            if original_post and original_post['channel_message_id']:
-                reply_to_message_id = original_post['channel_message_id']
-        
-        # Send post to channel based on media type
-        if post.get('explicit'):
-            body_html = EXPLICIT_WARNING_HTML
-        else:
-            body_html = html.escape(post['content'])
-        safe_hashtags = html.escape(hashtags)
-        channel_text = (
-            f"{vent_header_html(vent_display, post.get('revealed_sex'))}\n\n"
-            f"{body_html}\n\n"
-            f"━━━━━━━━━━━━━━━\n"
-            f"{safe_hashtags}\n"
-            f"<a href='https://t.me/christianvent'>Telegram</a> | <a href='https://t.me/{BOT_USERNAME}'>Bot</a>"
-        )
-
-        if post['media_type'] == 'text':
-            msg = await context.bot.send_message(
-                chat_id=CHANNEL_ID,
-                text=channel_text,
-                parse_mode=ParseMode.HTML,
-                reply_markup=kb,
-                reply_to_message_id=reply_to_message_id,
-                disable_web_page_preview=True
-            )
-        elif post['media_type'] == 'photo':
-            msg = await context.bot.send_photo(
-                chat_id=CHANNEL_ID,
-                photo=post['media_id'],
-                caption=channel_text,
-                parse_mode=ParseMode.HTML,
-                reply_markup=kb,
-                reply_to_message_id=reply_to_message_id
-            )
-        elif post['media_type'] == 'voice':
-            msg = await context.bot.send_voice(
-                chat_id=CHANNEL_ID,
-                voice=post['media_id'],
-                caption=channel_text,
-                parse_mode=ParseMode.HTML,
-                reply_markup=kb,
-                reply_to_message_id=reply_to_message_id
-            )
-        elif post['media_type'] == 'audio':
-            msg = await context.bot.send_audio(
-                chat_id=CHANNEL_ID,
-                audio=post['media_id'],
-                caption=channel_text,
-                parse_mode=ParseMode.HTML,
-                reply_markup=kb,
-                reply_to_message_id=reply_to_message_id
-            )
-        else:
-            await query.answer("Unsupported media type.", show_alert=True)
+        result = await publish_pending_post(context.bot, post_id, user_id)
+        if not result['ok']:
+            text = {
+                'not_found': "Post not found.",
+                'already_approved': "This post was already approved.",
+                'busy': "Another admin is handling this post right now.",
+                'unsupported_media': "Unsupported media type.",
+                'send_failed': "Could not publish to the channel. Please try again.",
+                'db': "Failed to update database.",
+            }.get(result['error'], "Failed to approve post.")
+            await query.answer(text, show_alert=True)
             return
-        
-        # Update the post in database with vent number
-        success = (await db_execute_async(
-            "UPDATE posts SET approved = TRUE, approved_at = CURRENT_TIMESTAMP, admin_approved_by = %s, channel_message_id = %s, vent_number = %s WHERE post_id = %s",
-            (user_id, msg.message_id, next_vent_number, post_id)
-        ))
-        
-        # Clear Aura Cache for real-time accuracy
-        calculate_user_rating.cache_clear()
-        _leaderboard_cache_bust()
-        format_aura.cache_clear()
 
-        
-        if not success:
-            await query.answer("Failed to update database.", show_alert=True)
-            return
-        
-        # Notify the author in background
-        asyncio.create_task(context.bot.send_message(
-            chat_id=post['author_id'],
-            text="Your post has been approved and published!"
-        ))
-        
-        # =============================================
+        post = result['post']
+        vent_display = result['vent_display']
+        categories = result['categories']
+
         # Update the admin's original message to remove the Approve/Reject buttons
         try:
-            # Format categories for display
             categories_display = ', '.join(categories) if categories else 'None'
-            
-            # Edit the original admin notification message to show it's approved
             safe_cats_display = html.escape(categories_display)
             safe_content_preview = html.escape(post['content'][:150])
             await query.edit_message_text(
@@ -6044,10 +6235,6 @@ async def approve_post(update: Update, context: ContextTypes.DEFAULT_TYPE, post_
                 f"<b>Content Preview:</b>\n{safe_content_preview}...",
                 parse_mode=ParseMode.HTML
             )
-            
-            # Alternative: You can also delete the admin notification message entirely
-            # await query.message.delete()
-            
         except BadRequest as e:
             # If editing fails, at least reply with success message
             logger.error(f"Error updating admin message: {e}")
@@ -6056,8 +6243,7 @@ async def approve_post(update: Update, context: ContextTypes.DEFAULT_TYPE, post_
                 f"Post #{post_id} approved and published as {vent_display}!",
                 parse_mode=ParseMode.MARKDOWN
             )
-        
-        
+
     except Exception as e:
         logger.error(f"Error approving post: {e}")
         try:
@@ -6176,6 +6362,14 @@ async def reject_post(update: Update, context: ContextTypes.DEFAULT_TYPE, post_i
             await query.edit_message_text("Post not found.")
         return
     
+    # Already approved (e.g. from the Mini App): rejecting would delete a live post.
+    if post.get('approved'):
+        try:
+            await query.answer("This post was already approved.", show_alert=True)
+        except Exception:
+            pass
+        return
+
     # Instead of immediate deletion, ask for a reason
     await ask_rejection_reason(update, context, post_id)
 
@@ -9063,7 +9257,7 @@ async def view_post(update: Update, context: ContextTypes.DEFAULT_TYPE, post_id:
         )
 
     keyboard.append([
-        InlineKeyboardButton("Delete Post", callback_data=f"delete_post_{post_id}_{from_page}"),
+        InlineKeyboardButton("Request Deletion", callback_data=f"delete_post_{post_id}_{from_page}"),
         InlineKeyboardButton("Back to List", callback_data=f"my_posts_{from_page}")
     ])
     keyboard.append([
@@ -10461,22 +10655,28 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 post = (await db_fetch_one_async("SELECT * FROM posts WHERE post_id = %s", (post_id,)))
                 
                 if post and post['author_id'] == user_id:
+                    already = await db_fetch_one_async(
+                        "SELECT 1 FROM delete_requests WHERE post_id = %s AND status = 'pending'", (post_id,))
+                    if already:
+                        await query.answer("You already sent a deletion request for this vent. "
+                                           "An admin will decide soon.", show_alert=True)
+                        return
                     # Ask for confirmation with page info
                     keyboard = InlineKeyboardMarkup([
                         [
-                            InlineKeyboardButton("Yes, Delete", callback_data=f"confirm_delete_post_{post_id}_{from_page}"),
+                            InlineKeyboardButton("Yes, Request", callback_data=f"confirm_delete_post_{post_id}_{from_page}"),
                             InlineKeyboardButton("Cancel", callback_data=f"cancel_delete_post_{post_id}_{from_page}")
                         ]
                     ])
                     
                     await query.message.edit_text(
-                        "*Delete Post*\n\nAre you sure you want to delete this post? A notice that it was deleted "
-                        f"by the author will stay in its place, and you can restore it within {RESTORE_WINDOW_HOURS} hours.",
+                        "*Request Deletion*\n\nOnly an admin can delete a vent. You'll be asked for a reason, "
+                        "and an admin will review your request and decide.",
                         reply_markup=keyboard,
                         parse_mode=ParseMode.MARKDOWN
                     )
                 else:
-                    await query.answer("You can only delete your own posts", show_alert=True)
+                    await query.answer("You can only request deletion of your own posts", show_alert=True)
             except Exception as e:
                 logger.error(f"Error in delete_post handler: {e}")
                 await query.answer("Error processing request", show_alert=True)
@@ -10485,11 +10685,81 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             try:
                 parts = query.data.split('_')
                 post_id = int(parts[3])
-                from_page = int(parts[4]) if len(parts) > 4 else 1
-                await perform_author_delete(update, context, user_id, post_id, from_page)
+
+                post = await db_fetch_one_async("SELECT * FROM posts WHERE post_id = %s", (post_id,))
+                if not post or str(post['author_id']) != str(user_id):
+                    await query.answer("You can only request deletion of your own posts", show_alert=True)
+                    return
+                if post.get('deleted'):
+                    await query.answer("This post is already deleted", show_alert=True)
+                    return
+
+                pending = await db_fetch_one_async(
+                    "SELECT 1 FROM delete_requests WHERE post_id = %s AND status = 'pending'", (post_id,))
+                if pending:
+                    await query.answer("You already sent a deletion request for this vent. "
+                                       "An admin will decide soon.", show_alert=True)
+                    return
+
+                # Clear any stale input state (e.g. a lingering "write comment") so the typed
+                # reason can't be mistaken for something else, then wait for the reason.
+                reset_state(context)
+                context.user_data['reporting'] = {'type': 'delete_post', 'id': post_id, 'timestamp': time.time()}
+
+                prompt = ("*Request Deletion*\n\nPlease type why you want this vent deleted "
+                          "(max 200 characters). An admin will review it and decide.")
+                cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data='cancel_input')]])
+                try:
+                    await query.message.edit_text(prompt, reply_markup=cancel_kb, parse_mode=ParseMode.MARKDOWN)
+                except BadRequest:
+                    await query.message.reply_text(prompt, reply_markup=cancel_kb, parse_mode=ParseMode.MARKDOWN)
+                await query.answer()
             except Exception as e:
-                logger.error(f"Error deleting post: {e}")
-                await query.answer("Error deleting post", show_alert=True)
+                logger.error(f"Error requesting post deletion: {e}")
+                await query.answer("Error sending request", show_alert=True)
+
+        elif query.data.startswith("delreq_approve_") or query.data.startswith("delreq_reject_"):
+            try:
+                if not await _is_admin_user(user_id):
+                    await query.answer("No permission.", show_alert=True)
+                    return
+                approve = query.data.startswith("delreq_approve_")
+                request_id = int(query.data.rsplit('_', 1)[1])
+                req = await asyncio.to_thread(
+                    decide_delete_request, request_id, user_id, 'approved' if approve else 'rejected')
+                if not req:
+                    await query.answer("This request was already decided.", show_alert=True)
+                    return
+
+                if approve:
+                    post = await db_fetch_one_async("SELECT * FROM posts WHERE post_id = %s", (req['post_id'],))
+                    if post and not post.get('deleted'):
+                        try:
+                            changed = await admin_remove_post(context, post)
+                        except Exception:
+                            changed = False
+                        if not changed:
+                            # Let the admin try again instead of leaving an "approved" request with a live vent.
+                            await asyncio.to_thread(reopen_delete_request, request_id)
+                            await query.answer("Could not delete the vent. Try again.", show_alert=True)
+                            return
+                    verdict, note = "Approved - vent deleted", "An admin approved your request. Your vent was deleted."
+                else:
+                    verdict, note = "Rejected", "An admin reviewed your deletion request and decided to keep your vent."
+
+                try:
+                    await query.message.edit_text(f"{query.message.text_html}\n\n<b>{verdict}</b>",
+                                                  parse_mode=ParseMode.HTML)
+                except Exception as e:
+                    logger.warning(f"Could not update the deletion request message: {e}")
+                try:
+                    await context.bot.send_message(chat_id=req['requester_id'], text=note)
+                except Exception as e:
+                    logger.warning(f"Could not notify the author about request #{request_id}: {e}")
+                await query.answer(verdict)
+            except Exception as e:
+                logger.error(f"Error deciding deletion request: {e}", exc_info=True)
+                await query.answer("Error processing request", show_alert=True)
 
         elif query.data.startswith("restore_post_"):
             try:
@@ -11916,6 +12186,16 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 logger.error(f"Error in cancel_report handler: {e}", exc_info=True)
                 await query.answer("Report cancelled.")
 
+        elif query.data == 'admin_delreqs':
+            await show_delete_requests(update, context, page=1)
+
+        elif query.data.startswith('admin_delreqs_'):
+            try:
+                page = int(query.data.split('_')[2])
+            except (IndexError, ValueError):
+                page = 1
+            await show_delete_requests(update, context, page=page)
+
         elif query.data.startswith('admin_chats_'):
             try:
                 page = int(query.data.split('_')[2])
@@ -12187,36 +12467,51 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.user_data.get('reporting') and get_state(context) != STATE_AWAITING_COMMENT:
         if text in main_menu_buttons: return
         reporting = context.user_data.get('reporting')
+        _is_del_req = reporting.get('type') == 'delete_post'
+        _again = "Request Deletion" if _is_del_req else "Report"
+        _cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data='cancel_input')]])
 
         # Expire stale reporting state so it can never linger indefinitely
         started_at = reporting.get('timestamp', 0)
         if time.time() - started_at > REPORTING_TIMEOUT_SECONDS:
             del context.user_data['reporting']
             await update.message.reply_text(
-                "Your report request timed out after 5 minutes. Tap Report again if you still want to report this.",
+                f"Your request timed out after 5 minutes. Tap {_again} again if you still want to continue.",
                 reply_markup=get_main_menu(user_id)
             )
             return
 
+        reason = (text or "").strip()
+        # Invalid input keeps the flow open so the user can simply type again (or tap Cancel).
+        if not reason:
+            await update.message.reply_text("Please type the reason as text.", reply_markup=_cancel_kb)
+            return
+        if len(reason) > 200:
+            await update.message.reply_text(
+                f"That's {len(reason)} characters. Please shorten it to 200 or fewer and send it again.",
+                reply_markup=_cancel_kb
+            )
+            return
+
         try:
-            reason = text.strip() if text else ""
-
-            if not reason:
-                await update.message.reply_text(
-                    "Please provide a reason (at least 1 character). Tap Report again to retry.",
-                    reply_markup=get_main_menu(user_id)
-                )
-                return
-
-            if len(reason) > 200:
-                await update.message.reply_text(
-                    "Reason is too long (max 200 characters). Tap Report again to retry.",
-                    reply_markup=get_main_menu(user_id)
-                )
-                return
-
             target_type = reporting['type']
             target_id = reporting['id']
+
+            if target_type == 'delete_post':
+                post = await db_fetch_one_async("SELECT author_id, deleted FROM posts WHERE post_id = %s", (target_id,))
+                if not post or str(post['author_id']) != str(user_id):
+                    msg = "You can only request deletion of your own vents."
+                elif post.get('deleted'):
+                    msg = "This vent is already deleted."
+                else:
+                    request_id = await asyncio.to_thread(create_delete_request, target_id, user_id, reason)
+                    if request_id is None:
+                        msg = "You already sent a deletion request for this vent. An admin will decide soon."
+                    else:
+                        msg = "Your request was sent. An admin will review it and you'll be notified of the decision."
+                        await asyncio.to_thread(notify_admin_of_delete_request, request_id, target_id, reason)
+                await update.message.reply_text(msg, reply_markup=get_main_menu(user_id))
+                return  # 'reporting' state is cleared in the finally block below
 
             report_id = (await asyncio.to_thread(create_report, user_id, target_type, target_id, reason))
 
@@ -12235,13 +12530,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "Thank you. An admin will review your report.",
                     reply_markup=get_main_menu(user_id)
                 )
-                # Notify admin of new report
                 await notify_admin_of_new_report(context, report_id, user_id, target_type, reason)
-                # Notify reported user that they have been reported
                 await notify_reported_user(context, report_id, user_id, target_type, target_id, reason)
         finally:
-            # ALWAYS clear reporting state here — success, failure, or
-            # invalid input — so it can never linger into the next message.
             if 'reporting' in context.user_data:
                 del context.user_data['reporting']
         return
@@ -16383,9 +16674,19 @@ async function openPost(id, reveal){
         ${cats?`<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px">${cats}</div>`:''}
         <div style="font-size:17px;line-height:1.65;color:var(--text)">${esc(p.content)}</div>
         ${p.media_id?renderMedia(p.media_type,p.media_id):''}
+        ${(isAdminUser && p.delete_request)?`
+        <div style="background:rgba(235,87,87,0.1);border:1px solid rgba(235,87,87,0.3);border-radius:10px;padding:12px;margin:12px 0">
+          <div style="font-weight:600;font-size:13px;color:var(--text);margin-bottom:4px">⚠️ Pending Deletion Request</div>
+          <div style="font-size:13px;color:var(--text2);margin-bottom:8px">Reason: <i>${esc(p.delete_request.reason)}</i></div>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="modal-btn rep-del" style="flex:1;padding:8px" onclick="adminDecideDelReq(${p.delete_request.request_id},'approve',${p.id})">Approve (delete)</button>
+            <button type="button" class="modal-btn modal-btn-secondary" style="flex:1;padding:8px" onclick="adminDecideDelReq(${p.delete_request.request_id},'reject',${p.id})">Reject</button>
+          </div>
+        </div>`:''}
         <div>
           ${renderReactionButtons(p.id, 'post', p.reactions?.counts || {}, p.reactions?.user_reaction)}
-          ${String(p.author_id)===String(UID)?`<button class="ca-btn" style="margin-top:6px" onclick="delVent(${p.id})">Delete vent</button>`:`<button class="ca-btn" style="margin-top:6px" onclick="openReport('post',${p.id})">${ICONS.alert} Report</button>`}
+          ${String(p.author_id)===String(UID)?`<button class="ca-btn" style="margin-top:6px" onclick="delVent(${p.id})">Request deletion</button>`:`<button class="ca-btn" style="margin-top:6px" onclick="openReport('post',${p.id})">${ICONS.alert} Report</button>`}
+          ${isAdminUser?`<button class="ca-btn" style="margin-top:6px;color:#eb5757" onclick="adminDirectDeleteVent(${p.id})">🛡 Delete (Admin)</button>`:''}
         </div>
       </div>`;
     await fetchAndRenderComments(id,p.author_id,revealParam);
@@ -16581,14 +16882,25 @@ async function saveEditComment(id){
 }
 
 // ---- Vent author: delete / restore ----
-async function delVent(id){
-  if(!confirm('Delete this vent? A notice that you deleted it stays in its place, and you can restore it for 24 hours.'))return;
+let delReqTarget=null;
+function delVent(id){
+  delReqTarget=id;
+  crOpenSheet('<h3>Request deletion</h3><p>Only an admin can delete a vent. Tell us why, and an admin will review your request.</p>'+
+    '<textarea id="delreq-reason" maxlength="200" rows="3" placeholder="Reason for deleting" style="width:100%;box-sizing:border-box;margin-bottom:10px"></textarea>'+
+    '<button type="button" class="modal-btn" onclick="submitDelReq()">Send request</button>'+
+    '<button type="button" class="modal-btn modal-btn-secondary" onclick="crCloseSheet()">Cancel</button>');
+}
+async function submitDelReq(){
+  const id=delReqTarget;const ta=document.getElementById('delreq-reason');
+  const reason=ta?ta.value.trim():'';
+  if(!id)return;
+  if(!reason)return toast('Please write a reason');
+  crCloseSheet();
   try{
-    await api('/api/mini-app/post/'+id,{method:'DELETE',body:JSON.stringify({user_id:UID})});
-    myPostsStale=true;
-    toast('Vent deleted');
-    await openPost(id);
-  }catch(e){toast(e.message)}
+    await api('/api/mini-app/post/'+id+'/delete-request',{method:'POST',body:JSON.stringify({user_id:UID,reason:reason})});
+    toast('Request sent. An admin will review it.');
+  }catch(e){toast(e.message||'Could not send the request')}
+  delReqTarget=null;
 }
 async function restoreVent(id){
   try{
@@ -17437,7 +17749,9 @@ async function checkAdminStatus(){
         </div></div>
         <div class="rp-tabs">
           <button class="btn-ghost on" id="admin-tab-chats" onclick="adminTab('chats')">Chats</button>
+          <button class="btn-ghost" id="admin-tab-pending" onclick="adminTab('pending')">Pending<span id="admin-pending-badge" class="unread-badge" style="display:none;margin-left:6px"></span></button>
           <button class="btn-ghost" id="admin-tab-reports" onclick="adminTab('reports')">Reports</button>
+          <button class="btn-ghost" id="admin-tab-deletions" onclick="adminTab('deletions')">Deletions</button>
           <button class="btn-ghost" id="admin-tab-users" onclick="adminTab('users')">Users</button>
           <button class="btn-ghost" id="admin-tab-broadcast" onclick="adminTab('broadcast')">Broadcast</button>
         </div>
@@ -17446,7 +17760,9 @@ async function checkAdminStatus(){
           <input id="admin-search-inp" type="text" placeholder="Search by name or user ID…">
         </div>
         <div id="admin-chats-list"></div>
+        <div id="admin-pending-list" style="display:none"></div>
         <div id="admin-reports-list" style="display:none"></div>
+        <div id="admin-deletions-list" style="display:none"></div>
         <div id="admin-users-pane" style="display:none">
           <div id="admin-users-browse">
             <div class="search-wrap">
@@ -17470,22 +17786,201 @@ async function checkAdminStatus(){
       clearTimeout(st);
       st = setTimeout(()=>loadAdminChats(e.target.value.trim(), 1), 400);
     });
+    refreshPendingBadge();
   }catch(e){console.error('checkAdminStatus failed:', e);}
 }
 
 let adminReportsPage = 1;
+let adminDelReqsPage = 1;
 function adminTab(which){
-  const chats = which==='chats', rep = which==='reports', users = which==='users', bc = which==='broadcast';
+  const chats = which==='chats', pend = which==='pending', rep = which==='reports', dels = which==='deletions', users = which==='users', bc = which==='broadcast';
   document.getElementById('admin-chats-search').style.display = chats ? '' : 'none';
   document.getElementById('admin-chats-list').style.display = chats ? '' : 'none';
+  document.getElementById('admin-pending-list').style.display = pend ? '' : 'none';
   document.getElementById('admin-reports-list').style.display = rep ? '' : 'none';
+  const delEl = document.getElementById('admin-deletions-list');
+  if(delEl) delEl.style.display = dels ? '' : 'none';
   document.getElementById('admin-users-pane').style.display = users ? '' : 'none';
   document.getElementById('admin-broadcast-pane').style.display = bc ? '' : 'none';
-  ['chats','reports','users','broadcast'].forEach(t=>document.getElementById('admin-tab-'+t).classList.toggle('on', t===which));
+  ['chats','pending','reports','deletions','users','broadcast'].forEach(t=>{
+    const btn = document.getElementById('admin-tab-'+t);
+    if(btn) btn.classList.toggle('on', t===which);
+  });
   if(!bc) stopBroadcastPoll();
+  if(pend) loadAdminPending(1);
   if(rep) loadAdminReports(1);
+  if(dels) loadAdminDeleteRequests(1);
   if(users) initAdminUsers();
   if(bc) loadAdminBroadcast();
+}
+
+async function loadAdminDeleteRequests(page){
+  adminDelReqsPage = page || 1;
+  const box = document.getElementById('admin-deletions-list');
+  if(!box) return;
+  box.innerHTML = skelPosts(2);
+  try{
+    const d = await api(`/api/mini-app/admin/delete-requests?admin_id=${UID}&page=${adminDelReqsPage}`);
+    const rows = d.data || [];
+    if(!rows.length){
+      box.innerHTML = '<div style="text-align:center;padding:40px 20px;color:var(--text3);font-size:14px">No pending deletion requests</div>';
+      return;
+    }
+    const cards = rows.map(r=>`<div class="rep-card" id="delreq-${r.request_id}">
+      <div class="rep-meta">${esc(r.label)} · ${esc(r.created||'')}</div>
+      <div style="font-size:13px;color:var(--text2);margin-top:2px">Author: <b>${esc(r.author_name)}</b></div>
+      <div class="rep-reason" style="margin-top:6px"><b>Reason:</b> ${esc(r.reason)}</div>
+      <div class="rep-prev" onclick="openPost(${r.post_id})" style="cursor:pointer" title="Tap to view vent">${esc(r.content)}</div>
+      <div class="rep-btns" style="margin-top:10px">
+        <button type="button" class="modal-btn rep-del" onclick="adminDecideDelReq(${r.request_id},'approve',${r.post_id})">Approve (delete)</button>
+        <button type="button" class="modal-btn modal-btn-secondary" onclick="adminDecideDelReq(${r.request_id},'reject',${r.post_id})">Reject</button>
+      </div>
+    </div>`).join('');
+    const nav = `<div style="display:flex;justify-content:center;gap:10px;padding:4px 0 12px">
+      ${adminDelReqsPage>1?`<button type="button" class="btn-ghost" onclick="loadAdminDeleteRequests(${adminDelReqsPage-1})">◀ Prev</button>`:''}
+      ${d.has_more?`<button type="button" class="btn-ghost" onclick="loadAdminDeleteRequests(${adminDelReqsPage+1})">Next ▶</button>`:''}
+    </div>`;
+    box.innerHTML = `<div style="padding:0 16px 10px;font-size:13px;color:var(--text3)">${d.pending} pending deletion request(s)</div>` + cards + nav;
+  }catch(e){
+    box.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text3)">Failed to load deletion requests</div>';
+  }
+}
+
+async function adminDecideDelReq(requestId, action, postId){
+  const isApprove = action==='approve';
+  if(isApprove && !confirm('Approve deletion? The vent will be removed.')) return;
+  try{
+    await api('/api/mini-app/admin/decide-delete-request', {
+      method: 'POST',
+      body: JSON.stringify({admin_id: UID, request_id: requestId, action: action})
+    });
+    toast(isApprove ? 'Vent deleted' : 'Request rejected');
+    const delList = document.getElementById('admin-deletions-list');
+    if(delList && delList.style.display !== 'none'){
+      loadAdminDeleteRequests(adminDelReqsPage);
+    }
+    if(postId && currentPostId === postId){
+      openPost(postId);
+    }
+  }catch(e){
+    toast(e.message || 'Could not process request');
+  }
+}
+
+// ---- Pending posts (approve / reject / delete) ----
+let adminPendingPage = 1;
+let adminPendingBusy = false;
+
+function setPendingBadge(n){
+  const b = document.getElementById('admin-pending-badge');
+  if(!b) return;
+  b.textContent = n > 99 ? '99+' : String(n);
+  b.style.display = n > 0 ? '' : 'none';
+}
+
+async function refreshPendingBadge(){
+  try{
+    const d = await api(`/api/mini-app/admin/pending-posts?admin_id=${UID}&page=1&count_only=1`);
+    setPendingBadge(d.total || 0);
+  }catch(e){}
+}
+
+async function loadAdminPending(page){
+  adminPendingPage = Math.max(1, page || 1);
+  const box = document.getElementById('admin-pending-list');
+  if(!box) return;
+  box.innerHTML = skelPosts(2);
+  try{
+    const d = await api(`/api/mini-app/admin/pending-posts?admin_id=${UID}&page=${adminPendingPage}`);
+    setPendingBadge(d.total || 0);
+    const rows = d.data || [];
+    if(!rows.length){
+      if(adminPendingPage > 1 && d.total > 0){ return loadAdminPending(d.total_pages); } // page emptied by decisions
+      box.innerHTML = '<div style="text-align:center;padding:40px 20px;color:var(--text3);font-size:14px">No pending posts 🎉</div>';
+      return;
+    }
+    const cards = rows.map(r=>{
+      const cats = (r.categories||[]).map(c=>'#'+esc(c)).join(' ');
+      const text = (r.content||'').trim();
+      const flags = [r.explicit?'Explicit':'', r.is_thread?'Thread reply':'', r.media_type&&r.media_type!=='text'?esc(r.media_type):'']
+        .filter(Boolean).join(' · ');
+      return `<div class="rep-card" id="pend-${r.post_id}">
+        <div class="rep-meta">Post #${r.post_id} · ${esc(r.created||'')}${flags?' · '+flags:''}</div>
+        <div style="font-size:13px;color:var(--text2);margin-top:2px">Author: <b>${esc(r.author_name)}</b></div>
+        ${cats?`<div style="font-size:12px;color:var(--gold2);margin-top:4px">${cats}</div>`:''}
+        <div class="rep-prev" style="margin-top:8px;white-space:pre-wrap">${esc(text) || '<i>(no text)</i>'}</div>
+        ${r.media_id?renderMedia(r.media_type, r.media_id):''}
+        <div class="rep-btns" style="margin-top:10px">
+          <button type="button" class="modal-btn" onclick="adminApprovePending(${r.post_id})">Approve</button>
+          <button type="button" class="modal-btn modal-btn-secondary" onclick="adminRejectPendingAsk(${r.post_id})">Reject</button>
+          <button type="button" class="modal-btn rep-del" onclick="adminDeletePendingAsk(${r.post_id})">Delete</button>
+        </div>
+      </div>`;
+    }).join('');
+    const nav = `<div style="display:flex;align-items:center;justify-content:center;gap:16px;padding:8px 0 16px">
+      <button type="button" class="btn-ghost" ${adminPendingPage<=1?'disabled style="opacity:.4;cursor:not-allowed"':''} onclick="loadAdminPending(${adminPendingPage-1})">◀ Prev</button>
+      <span style="color:var(--text3);font-size:13px">Page ${d.page} of ${d.total_pages}</span>
+      <button type="button" class="btn-ghost" ${d.has_more?'':'disabled style="opacity:.4;cursor:not-allowed"'} onclick="loadAdminPending(${adminPendingPage+1})">Next ▶</button>
+    </div>`;
+    box.innerHTML = `<div style="padding:0 16px 10px;font-size:13px;color:var(--text3)">${d.total} pending post(s)</div>` + cards + nav;
+  }catch(e){
+    box.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text3)">Failed to load pending posts</div>';
+  }
+}
+
+async function adminPendingAct(path, body, okMsg){
+  if(adminPendingBusy) return;
+  adminPendingBusy = true;
+  try{
+    await api(path, {method:'POST', body: JSON.stringify(Object.assign({admin_id: UID}, body))});
+    hap('success'); toast(okMsg);
+  }catch(e){
+    toast(e.message || 'Something went wrong');
+  }finally{
+    adminPendingBusy = false;
+    loadAdminPending(adminPendingPage); // always refresh: the post may have been decided elsewhere
+  }
+}
+
+function adminApprovePending(postId){
+  adminPendingAct('/api/mini-app/admin/approve-post', {post_id: postId}, 'Approved and published');
+}
+
+function adminRejectPendingAsk(postId){
+  crOpenSheet('<h3>Reject this post?</h3><p>The author is notified and the post is deleted. You can add a reason (optional).</p>'+
+    '<textarea id="pend-reason" maxlength="200" rows="3" placeholder="Reason (optional)" style="width:100%;box-sizing:border-box;padding:10px 12px;margin:0 0 10px;border-radius:12px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font:inherit;resize:none"></textarea>'+
+    '<button type="button" class="modal-btn solid-danger" onclick="adminRejectPendingDo('+postId+')">Reject</button>'+
+    '<button type="button" class="modal-btn modal-btn-secondary" onclick="crCloseSheet()">Cancel</button>');
+}
+function adminRejectPendingDo(postId){
+  const el = document.getElementById('pend-reason');
+  const reason = el ? el.value.trim() : '';
+  crCloseSheet();
+  adminPendingAct('/api/mini-app/admin/reject-post', {post_id: postId, reason: reason}, 'Post rejected');
+}
+
+function adminDeletePendingAsk(postId){
+  crOpenSheet('<h3>Delete this post?</h3><p>It is removed permanently and the author is <b>not</b> notified. Use Reject if you want to tell them.</p>'+
+    '<button type="button" class="modal-btn solid-danger" onclick="crCloseSheet();adminDeletePendingDo('+postId+')">Delete</button>'+
+    '<button type="button" class="modal-btn modal-btn-secondary" onclick="crCloseSheet()">Cancel</button>');
+}
+function adminDeletePendingDo(postId){
+  adminPendingAct('/api/mini-app/admin/delete-post', {post_id: postId}, 'Post deleted');
+}
+
+async function adminDirectDeleteVent(postId){
+  if(!confirm('Admin Delete: are you sure you want to remove this vent? It will leave an admin placeholder.')) return;
+  try{
+    await api('/api/mini-app/admin/delete-post', {
+      method: 'POST',
+      body: JSON.stringify({admin_id: UID, post_id: postId})
+    });
+    toast('Vent removed by admin');
+    myPostsStale = true;
+    await openPost(postId);
+  }catch(e){
+    toast(e.message || 'Could not delete vent');
+  }
 }
 async function loadAdminReports(page){
   adminReportsPage = page || 1;
@@ -19473,6 +19968,21 @@ def mini_app_get_single_post(post_id):
             }
             return jsonify({'success': True, 'data': formatted_post})
 
+        # Fetch pending deletion request if viewer is admin or author
+        del_req_data = None
+        if is_privileged_viewer or (viewer_id and str(viewer_id) == str(post['author_id'])):
+            del_req_row = db_fetch_one(
+                "SELECT request_id, requester_id, reason, created_at FROM delete_requests WHERE post_id = %s AND status = 'pending'",
+                (post_id,)
+            )
+            if del_req_row:
+                del_req_data = {
+                    'request_id': del_req_row['request_id'],
+                    'requester_id': str(del_req_row['requester_id']),
+                    'reason': del_req_row['reason'],
+                    'created_at': _feed_time_ago(del_req_row['created_at']) if del_req_row.get('created_at') else ''
+                }
+
         formatted_post = {
             'id': post['post_id'],
             'content': post['content'] if show_content else "This post contains explicit content that may not be suitable for all viewers.",
@@ -19486,6 +19996,7 @@ def mini_app_get_single_post(post_id):
             'media_id': post['media_id'] if show_content else None,
             'explicit': is_explicit,
             'content_hidden': is_explicit and not show_content,
+            'delete_request': del_req_data,
             'author': {
                 'id': post['author_id'],
                 'name': 'Anonymous',
@@ -20816,75 +21327,142 @@ def mini_app_admin_chat_transcript(user_a, user_b):
 
     return jsonify({'success': True, 'data': data, 'total': total, 'has_more': total > len(data)})
 
+PENDING_POSTS_PER_PAGE = 10
+
+_DECISION_ERRORS = {
+    'not_found': ('This post no longer exists', 404),
+    'already_approved': ('This post was already approved', 409),
+    'busy': ('Another admin is handling this post right now', 409),
+    'unsupported_media': ('Unsupported media type', 400),
+    'send_failed': ('Could not publish to the channel. Please try again.', 502),
+    'db': ('Could not save the decision. Please try again.', 500),
+}
+
+
 @flask_app.route('/api/mini-app/admin/pending-posts', methods=['GET'])
 def mini_app_admin_pending_posts():
-    """API endpoint for admin to get pending posts"""
+    """Paginated list of posts waiting for approval (newest first), for the Monitor page."""
     try:
-        # Was completely unauthenticated. Same gate as the other admin endpoints, same
-        # generic 403 (no hint whether the id exists / is an admin).
+        # Same gate as the other admin endpoints, same generic 403 (no hint whether the id
+        # exists / is an admin).
         admin_id = request.args.get('admin_id') or request.args.get('user_id')
         if not admin_id or not _require_admin(admin_id):
             return jsonify({'success': False, 'error': 'Unauthorized'}), 403
-        
-        posts = db_fetch_all('''
-            SELECT 
-                p.post_id,
-                p.content,
-                p.timestamp,
-                p.media_type,
-                p.explicit,
-                u.anonymous_name as author_name,
-                u.sex as author_sex,
-                STRING_AGG(pc.category_code, ',') as categories
+
+        page = _clamp_int(request.args.get('page'), 1, 100000, 1)
+        per_page = PENDING_POSTS_PER_PAGE
+        offset = (page - 1) * per_page
+
+        count_only = request.args.get('count_only') == '1'  # cheap badge refresh: no rows
+
+        rows = [] if count_only else db_fetch_all('''
+            SELECT p.post_id, p.content, p.timestamp, p.media_type, p.media_id, p.explicit,
+                   p.thread_from_post_id,
+                   u.anonymous_name, u.sex, u.avatar_emoji,
+                   (SELECT STRING_AGG(pc.category_code, ',' ORDER BY pc.category_code)
+                      FROM post_categories pc WHERE pc.post_id = p.post_id) AS categories
             FROM posts p
-            JOIN users u ON p.author_id = u.user_id
-            LEFT JOIN post_categories pc ON p.post_id = pc.post_id
-            WHERE p.approved = FALSE
-            GROUP BY p.post_id, u.anonymous_name, u.sex, p.content, p.timestamp, p.media_type, p.explicit
-            ORDER BY p.timestamp
-        ''')
-        
+            LEFT JOIN users u ON u.user_id = p.author_id
+            WHERE p.approved = FALSE AND COALESCE(p.deleted, FALSE) = FALSE
+            ORDER BY p.timestamp DESC, p.post_id DESC
+            LIMIT %s OFFSET %s
+        ''', (per_page, offset)) or []
+        total_row = db_fetch_one(
+            "SELECT COUNT(*) AS n FROM posts WHERE approved = FALSE AND COALESCE(deleted, FALSE) = FALSE"
+        )
+        total = int(total_row['n']) if total_row else 0
+        total_pages = max(1, -(-total // per_page))
+
+        items = []
+        for r in rows:
+            ts = r.get('timestamp')
+            items.append({
+                'post_id': r['post_id'],
+                'content': r.get('content') or '',
+                'media_type': r.get('media_type') or 'text',
+                'media_id': r.get('media_id'),
+                'explicit': bool(r.get('explicit')),
+                'is_thread': bool(r.get('thread_from_post_id')),
+                'author_name': get_display_name(r) if r.get('anonymous_name') else 'Unknown',
+                'author_sex': r.get('sex') or '👤',
+                'author_avatar': r.get('avatar_emoji') or '',
+                'categories': [c for c in (r.get('categories') or '').split(',') if c],
+                'created': _feed_time_ago(ts) if ts else '',
+            })
+
         return jsonify({
             'success': True,
-            'data': posts
+            'data': items,
+            'page': page,
+            'per_page': per_page,
+            'total': total,
+            'total_pages': total_pages,
+            'has_more': page < total_pages,
         })
-        
+
     except Exception as e:
         logger.error(f"Error in mini-app admin pending posts: {e}")
-        return jsonify({'success': False, 'error': str(e)}), 500
+        return jsonify({'success': False, 'error': 'Could not load pending posts'}), 500
+
+
+def _parse_post_id(raw):
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
 
 @flask_app.route('/api/mini-app/admin/approve-post', methods=['POST'])
 def mini_app_admin_approve_post():
-    """API endpoint for admin to approve posts"""
+    """Approve a pending post. Does exactly what the bot's Approve button does: assigns the vent
+    number, publishes to the channel, stores the channel message id and notifies the author."""
     try:
         data = request.get_json(silent=True) or {}
         admin_id = data.get('admin_id') or data.get('user_id') or request.args.get('admin_id')
         if not admin_id or not _require_admin(admin_id):
             return jsonify({'success': False, 'error': 'Unauthorized'}), 403
 
-        post_id = data.get('post_id')
-        
-        if not post_id:
+        post_id = _parse_post_id(data.get('post_id'))
+        if post_id is None:
             return jsonify({'success': False, 'error': 'Post ID required'}), 400
-        
-        # Update the post to approved
-        # Stamp approved_at only on the first approval so re-clicking never reorders the feed.
-        success = db_execute(
-            "UPDATE posts SET approved_at = COALESCE(CASE WHEN approved THEN approved_at END, CURRENT_TIMESTAMP), "
-            "approved = TRUE, admin_approved_by = COALESCE(admin_approved_by, %s) WHERE post_id = %s",
-            (str(admin_id), post_id)
-        )
-        calculate_user_rating.cache_clear()  # an approved post is +10 aura
-        _leaderboard_cache_bust()
-        
-        if success:
-            return jsonify({'success': True, 'message': 'Post approved'})
-        else:
-            return jsonify({'success': False, 'error': 'Failed to approve post'}), 500
-            
+
+        result = _run_with_bot(lambda ctx: publish_pending_post(ctx.bot, post_id, str(admin_id)))
+        if not result['ok']:
+            msg, status = _DECISION_ERRORS.get(result['error'], ('Could not approve the post', 500))
+            return jsonify({'success': False, 'error': msg}), status
+
+        return jsonify({'success': True, 'message': 'Post approved', 'vent_display': result['vent_display']})
+
     except Exception as e:
         logger.error(f"Error in mini-app approve post: {e}")
-        return jsonify({'success': False, 'error': str(e)}), 500
+        return jsonify({'success': False, 'error': 'Could not approve the post'}), 500
+
+
+@flask_app.route('/api/mini-app/admin/reject-post', methods=['POST'])
+def mini_app_admin_reject_post():
+    """Reject a pending post (optional reason, max 200 chars). Same outcome as the bot's Reject:
+    the author is told, and the post is deleted outright."""
+    try:
+        data = request.get_json(silent=True) or {}
+        admin_id = data.get('admin_id') or data.get('user_id') or request.args.get('admin_id')
+        if not admin_id or not _require_admin(admin_id):
+            return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+
+        post_id = _parse_post_id(data.get('post_id'))
+        if post_id is None:
+            return jsonify({'success': False, 'error': 'Post ID required'}), 400
+        reason = (data.get('reason') or '').strip() or None
+
+        result = _run_with_bot(lambda ctx: reject_pending_post(ctx.bot, post_id, str(admin_id), reason))
+        if not result['ok']:
+            msg, status = _DECISION_ERRORS.get(result['error'], ('Could not reject the post', 500))
+            return jsonify({'success': False, 'error': msg}), status
+
+        return jsonify({'success': True, 'message': 'Post rejected'})
+
+    except Exception as e:
+        logger.error(f"Error in mini-app reject post: {e}")
+        return jsonify({'success': False, 'error': 'Could not reject the post'}), 500
 
 # ==================== MINI APP: REPORTS, FOLLOW, ADMIN REPORT REVIEW ====================
 MINI_REPORT_REASONS = (
@@ -21292,35 +21870,182 @@ def mini_app_live_version():
         return jsonify({'success': False, 'error': 'Could not check for updates'}), 500
 
 
-@flask_app.route('/api/mini-app/post/<int:post_id>', methods=['DELETE'])
-def mini_app_delete_post(post_id):
-    """A vent author deletes their own vent. Same rules as the bot: a 'deleted by the author'
-    notice stays in its place (comments are kept) and the author can restore it for
-    RESTORE_WINDOW_HOURS."""
+@flask_app.route('/api/mini-app/admin/delete-requests', methods=['GET'])
+def mini_app_admin_delete_requests():
+    """Pending vent deletion requests for the mini app admin panel."""
+    try:
+        admin_id = request.args.get('admin_id') or request.args.get('user_id')
+        if not admin_id or not _require_admin(admin_id):
+            return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+        page = _clamp_int(request.args.get('page'), 1, 100000, 1)
+        per_page = 10
+        offset = (page - 1) * per_page
+        rows = db_fetch_all("""
+            SELECT dr.request_id, dr.post_id, dr.requester_id, dr.reason, dr.created_at,
+                   p.content, p.media_type, p.vent_number,
+                   u.anonymous_name, u.sex, u.avatar_emoji
+            FROM delete_requests dr
+            JOIN posts p ON p.post_id = dr.post_id
+            LEFT JOIN users u ON u.user_id = dr.requester_id
+            WHERE dr.status = 'pending' AND COALESCE(p.deleted, FALSE) = FALSE
+            ORDER BY dr.created_at DESC, dr.request_id DESC
+            LIMIT %s OFFSET %s
+        """, (per_page + 1, offset)) or []
+
+        items = []
+        for r in rows[:per_page]:
+            label = f"Vent - {r['vent_number']:03d}" if r.get('vent_number') else f"Vent #{r['post_id']}"
+            author_name = get_display_name(r) if r.get('anonymous_name') else "Unknown"
+            created = r.get('created_at')
+            items.append({
+                'request_id': r['request_id'],
+                'post_id': r['post_id'],
+                'label': label,
+                'author_name': author_name,
+                'author_sex': r.get('sex') or '👤',
+                'author_avatar': r.get('avatar_emoji') or '',
+                'reason': r['reason'],
+                'content': (r['content'] or '').strip() or f"[{r.get('media_type') or 'media'}]",
+                'created': _feed_time_ago(created) if created else '',
+            })
+        total = db_fetch_one("""
+            SELECT COUNT(*) AS n FROM delete_requests dr
+            JOIN posts p ON p.post_id = dr.post_id
+            WHERE dr.status = 'pending' AND COALESCE(p.deleted, FALSE) = FALSE
+        """)
+        return jsonify({
+            'success': True,
+            'data': items,
+            'has_more': len(rows) > per_page,
+            'pending': int(total['n']) if total else 0
+        })
+    except Exception as e:
+        logger.error(f"Mini-app admin delete requests error: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@flask_app.route('/api/mini-app/admin/decide-delete-request', methods=['POST'])
+def mini_app_admin_decide_delete_request():
+    """Approve or reject a vent deletion request from the mini app."""
     try:
         data = request.get_json(silent=True) or {}
-        user_id = request.args.get('user_id') or data.get('user_id')
-        if not user_id:
-            return jsonify({'success': False, 'error': 'Not authenticated'}), 401
+        admin_id = str(data.get('admin_id') or data.get('user_id') or '')
+        if not admin_id or not _require_admin(admin_id):
+            return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+        action = data.get('action')
+        if action not in ('approve', 'reject'):
+            return jsonify({'success': False, 'error': 'Invalid action'}), 400
+        try:
+            request_id = int(data.get('request_id'))
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'Invalid request_id'}), 400
+
+        approve = (action == 'approve')
+        req = decide_delete_request(request_id, admin_id, 'approved' if approve else 'rejected')
+        if not req:
+            return jsonify({'success': False, 'error': 'This request was already decided'}), 409
+
+        if approve:
+            post = db_fetch_one("SELECT * FROM posts WHERE post_id = %s", (req['post_id'],))
+            if post and not post.get('deleted'):
+                try:
+                    if post.get('approved'):
+                        if not soft_delete_post(post['post_id'], 'admin'):
+                            raise RuntimeError('Could not soft delete')
+                        if post.get('channel_message_id'):
+                            _run_with_bot(lambda ctx: channel_show_placeholder(ctx, post, by_admin=True, remove_media=True))
+                    else:
+                        if not delete_post_cascade([post['post_id']]):
+                            raise RuntimeError('Could not cascade delete')
+                    calculate_user_rating.cache_clear()
+                    _leaderboard_cache_bust()
+                except Exception as e:
+                    logger.error(f"Failed to delete vent for request #{request_id}: {e}")
+                    reopen_delete_request(request_id)
+                    return jsonify({'success': False, 'error': 'Could not delete the vent. Please try again.'}), 500
+            note = "An admin approved your request. Your vent was deleted."
+        else:
+            note = "An admin reviewed your deletion request and decided to keep your vent."
+
+        if req.get('requester_id'):
+            _fire_and_forget(send_telegram_message_sync, req['requester_id'], note)
+
+        return jsonify({'success': True, 'action': action})
+    except Exception as e:
+        logger.error(f"Mini-app decide delete request error: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@flask_app.route('/api/mini-app/admin/delete-post', methods=['POST'])
+def mini_app_admin_direct_delete_post():
+    """An admin directly removes any vent from the mini app."""
+    try:
+        data = request.get_json(silent=True) or {}
+        admin_id = str(data.get('admin_id') or data.get('user_id') or '')
+        if not admin_id or not _require_admin(admin_id):
+            return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+        try:
+            post_id = int(data.get('post_id'))
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'Invalid post_id'}), 400
+
         post = db_fetch_one("SELECT * FROM posts WHERE post_id = %s", (post_id,))
-        if not post or str(post['author_id']) != str(user_id):
-            return jsonify({'success': False, 'error': 'You can only delete your own vents'}), 403
+        if not post:
+            return jsonify({'success': False, 'error': 'Post not found'}), 404
         if post.get('deleted'):
             return jsonify({'success': False, 'error': 'This vent is already deleted'}), 409
 
-        if post.get('channel_message_id'):
-            try:
-                _run_with_bot(lambda ctx: channel_show_placeholder(ctx, post, False))
-            except Exception as e:
-                logger.error(f"Mini app: could not update the channel message for vent {post_id}: {e}")
-        if not soft_delete_post(post_id, 'author'):
-            return jsonify({'success': False, 'error': 'This vent is already deleted'}), 409
+        if post.get('approved'):
+            if not soft_delete_post(post_id, 'admin'):
+                return jsonify({'success': False, 'error': 'Could not delete post'}), 500
+            if post.get('channel_message_id'):
+                _run_with_bot(lambda ctx: channel_show_placeholder(ctx, post, by_admin=True, remove_media=True))
+        else:
+            if not delete_post_cascade([post_id]):
+                return jsonify({'success': False, 'error': 'Could not delete post'}), 500
         calculate_user_rating.cache_clear()
         _leaderboard_cache_bust()
-        return jsonify({'success': True, 'message': 'Vent deleted', 'restore_hours': RESTORE_WINDOW_HOURS})
+
+        # If there was a pending deletion request for this post, mark it approved
+        db_execute("""
+            UPDATE delete_requests
+            SET status = 'approved', reviewed_by = %s, reviewed_at = NOW()
+            WHERE post_id = %s AND status = 'pending'
+        """, (admin_id, post_id))
+
+        return jsonify({'success': True, 'message': 'Vent deleted by admin'})
     except Exception as e:
-        logger.error(f"Mini app delete vent error: {e}")
-        return jsonify({'success': False, 'error': 'Could not delete the vent'}), 500
+        logger.error(f"Mini-app admin direct delete error: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@flask_app.route('/api/mini-app/post/<int:post_id>/delete-request', methods=['POST'])
+def mini_app_request_delete_post(post_id):
+    """A vent author asks for their vent to be deleted. Only an admin can delete: the request (with
+    the author's reason) is stored and the admin is notified in the bot to approve or reject it."""
+    try:
+        data = request.get_json(silent=True) or {}
+        user_id = str(data.get('user_id') or '')
+        reason = (data.get('reason') or '').strip()[:200]
+        if not user_id:
+            return jsonify({'success': False, 'error': 'Not authenticated'}), 401
+        if not reason:
+            return jsonify({'success': False, 'error': 'Please tell us why you want it deleted'}), 400
+        post = db_fetch_one("SELECT author_id, deleted FROM posts WHERE post_id = %s", (post_id,))
+        if not post or str(post['author_id']) != user_id:
+            return jsonify({'success': False, 'error': 'You can only request deletion of your own vents'}), 403
+        if post.get('deleted'):
+            return jsonify({'success': False, 'error': 'This vent is already deleted'}), 409
+
+        request_id = create_delete_request(post_id, user_id, reason)
+        if request_id is None:
+            return jsonify({'success': False,
+                            'error': 'You already sent a deletion request for this vent. An admin will decide soon.'}), 409
+        notify_admin_of_delete_request(request_id, post_id, reason)
+        return jsonify({'success': True, 'request_id': request_id})
+    except Exception as e:
+        logger.error(f"Mini app delete request error: {e}")
+        return jsonify({'success': False, 'error': 'Could not send the request'}), 500
 
 
 @flask_app.route('/api/mini-app/post/<int:post_id>/restore', methods=['POST'])
