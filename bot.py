@@ -1891,7 +1891,7 @@ def _drop_premium_ids(bad_ids):
         try:   # the broadcast emoji upgrade table is built from the avatar and announcement tables
             BROADCAST_PREMIUM_IDS.clear()
             BROADCAST_PREMIUM_IDS.update({**PREMIUM_AVATAR_IDS, **PREMIUM_ANNOUNCE_IDS})
-            _BC_EMOJI_RE = re.compile('(' + '|'.join(re.escape(k) for k in sorted(BROADCAST_PREMIUM_IDS, key=len, reverse=True)) + ')\\ufe0f?')
+            _BC_EMOJI_RE = re.compile('(' + '|'.join(re.escape(k) for k in sorted(BROADCAST_PREMIUM_IDS, key=len, reverse=True)) + ')\ufe0f?')
         except NameError:
             pass
     return dropped
