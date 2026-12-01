@@ -1861,43 +1861,59 @@ def inspect_premium_ids():
         for st in resp.get('result') or []:
             cid = str(st.get('custom_emoji_id') or '')
             if cid:
-                known[cid] = {'animated': bool(st.get('is_animated') or st.get('is_video'))}
+                known[cid] = {'animated': bool(st.get('is_animated') or st.get('is_video')),
+                              'set': st.get('set_name') or '(no pack)'}
     return {'known': known, 'groups': groups, 'error': None}
 
 
+# Emoji packs to stop using. Comma separated pack (sticker set) names, e.g. PREMIUM_BLOCKED_SETS=HalloweenPack,OtherPack
+# /premiumcheck lists the pack name of every emoji in use and tests each pack, so you can see which one is restricted.
+PREMIUM_BLOCKED_SETS = {x.strip().lower() for x in os.getenv('PREMIUM_BLOCKED_SETS', '').split(',') if x.strip()}
+
+
+def _drop_premium_ids(bad_ids):
+    """Remove these custom emoji IDs from every premium table (buttons, avatars, announcement, sex).
+    Returns the list of labels that were dropped."""
+    bad = set(bad_ids)
+    dropped = []
+    tables = [('button', PREMIUM_EMOJI_IDS), ('avatar', PREMIUM_AVATAR_IDS), ('announce', PREMIUM_ANNOUNCE_IDS)]
+    try:
+        tables.append(('sex', PREMIUM_SEX_IDS))
+    except NameError:
+        pass
+    for kind, table in tables:
+        for key, cid in list(table.items()):
+            if cid in bad:
+                table.pop(key, None)
+                dropped.append(f"{kind}:{key}")
+    if dropped:
+        global _BC_EMOJI_RE
+        try:   # the broadcast emoji upgrade table is built from the avatar and announcement tables
+            BROADCAST_PREMIUM_IDS.clear()
+            BROADCAST_PREMIUM_IDS.update({**PREMIUM_AVATAR_IDS, **PREMIUM_ANNOUNCE_IDS})
+            _BC_EMOJI_RE = re.compile('(' + '|'.join(re.escape(k) for k in sorted(BROADCAST_PREMIUM_IDS, key=len, reverse=True)) + ')\\ufe0f?')
+        except NameError:
+            pass
+    return dropped
+
+
 def validate_premium_ids():
-    """At startup: drop IDs Telegram doesn't know. One unknown ID inside a keyboard gets the WHOLE
-    keyboard rejected, which used to switch every premium button off; unknown IDs in text just show
-    the plain emoji. Also logs how many of the emoji are static (a static custom emoji can't animate)."""
+    """At startup: drop IDs Telegram doesn't know and every emoji from a blocked pack
+    (PREMIUM_BLOCKED_SETS). One unknown ID inside a keyboard gets the WHOLE keyboard rejected; unknown
+    IDs in text just show the plain emoji. Also logs how many are static (a static emoji can't animate)."""
     try:
         info = inspect_premium_ids()
         if info['error']:
             logger.warning(f"Premium emoji check skipped: {info['error']}")
             return
         known = info['known']
-        dropped = []
-        for key, cid in list(PREMIUM_EMOJI_IDS.items()):
-            if cid and cid not in known:
-                PREMIUM_EMOJI_IDS.pop(key, None)
-                dropped.append(f"button:{key}")
-        for emoji, cid in list(PREMIUM_AVATAR_IDS.items()):
-            if cid not in known:
-                PREMIUM_AVATAR_IDS.pop(emoji, None)
-                dropped.append(f"avatar:{emoji}")
-        for emoji, cid in list(PREMIUM_ANNOUNCE_IDS.items()):
-            if cid not in known:
-                PREMIUM_ANNOUNCE_IDS.pop(emoji, None)
-                dropped.append(f"announce:{emoji}")
-        try:
-            for emoji, cid in list(PREMIUM_SEX_IDS.items()):
-                if cid not in known:
-                    PREMIUM_SEX_IDS.pop(emoji, None)
-                    dropped.append(f"sex:{emoji}")
-        except NameError:
-            pass
+        used = {i for g in info['groups'].values() for i in g}
+        bad = {i for i in used if i not in known}
+        blocked = {i for i, v in known.items() if v.get('set', '').lower() in PREMIUM_BLOCKED_SETS}
+        dropped = _drop_premium_ids(bad | blocked)
         animated = sum(1 for v in known.values() if v['animated'])
         logger.info(f"Premium emoji check: {len(known)} valid ({animated} animated, {len(known) - animated} static)"
-                    + (f"; dropped unknown IDs: {', '.join(dropped)}" if dropped else ""))
+                    + (f"; dropped: {', '.join(dropped)}" if dropped else ""))
     except Exception as e:
         logger.error(f"Premium emoji check failed: {e}")
 
@@ -1943,6 +1959,66 @@ async def premium_check(update: Update, context: ContextTypes.DEFAULT_TYPE):
             static = [g[i] for i in valid if not known[i]['animated']]
             if static:
                 lines.append(f"  static (will not animate): {', '.join(static[:8])}{' ...' if len(static) > 8 else ''}")
+
+    # Per-pack view and live test: which emoji pack is Telegram refusing?
+    pack_fail = []
+    if known:
+        by_set = {}
+        for gname, g in info['groups'].items():
+            for cid, label in g.items():
+                if cid in known:
+                    by_set.setdefault(known[cid]['set'], []).append((cid, gname, label))
+        lines.append("")
+        lines.append("Emoji packs in use:")
+        for sname, items in sorted(by_set.items(), key=lambda kv: -len(kv[1])):
+            lines.append(f"- {sname}: {len(items)} emoji")
+        # one test message with one emoji per pack: a pack whose emoji Telegram strips shows up as missing
+        reps = [(sname, items[0][0]) for sname, items in by_set.items()]
+        for i in range(0, len(reps), 20):
+            chunk = reps[i:i + 20]
+            text = " ".join(f'<tg-emoji emoji-id="{cid}">\u2B50</tg-emoji>' for _, cid in chunk)
+            r = await asyncio.to_thread(_bc_api, 'sendMessage', {'chat_id': chat_id, 'parse_mode': 'HTML',
+                                                                 'text': "Pack test " + text})
+            if not (r and r.get('ok')):
+                for sname, _ in chunk:
+                    pack_fail.append((sname, (r or {}).get('description', 'no answer')))
+                continue
+            kept_ids = {e.get('custom_emoji_id') for e in (r.get('result') or {}).get('entities') or []
+                        if e.get('type') == 'custom_emoji'}
+            for sname, cid in chunk:
+                if cid not in kept_ids:
+                    pack_fail.append((sname, 'Telegram removed its emoji from the text'))
+        # and one button per pack (the message is deleted right after, no spam)
+        for sname, items in by_set.items():
+            bid = next((c for c, g, _l in items if g == 'buttons'), None)
+            if not bid:
+                continue
+            r = await asyncio.to_thread(_bc_api, 'sendMessage', {
+                'chat_id': chat_id, 'text': 'Pack button test',
+                'reply_markup': {'inline_keyboard': [[{'text': 'x', 'callback_data': 'noop', _ICON_FIELD: bid}]]}})
+            if r and r.get('ok'):
+                kb = ((r.get('result') or {}).get('reply_markup') or {}).get('inline_keyboard') or [[{}]]
+                if _ICON_FIELD not in (kb[0][0] if kb and kb[0] else {}):
+                    pack_fail.append((sname, 'Telegram dropped its button icon'))
+                try:
+                    await asyncio.to_thread(_bc_api, 'deleteMessage', {'chat_id': chat_id,
+                                                                       'message_id': r['result']['message_id']})
+                except Exception:
+                    pass
+            else:
+                pack_fail.append((sname, f"button rejected: {(r or {}).get('description', 'no answer')}"))
+        lines.append("")
+        if pack_fail:
+            names = sorted({n for n, _ in pack_fail})
+            lines.append("PACKS TELEGRAM IS REFUSING:")
+            for n, why in pack_fail:
+                lines.append(f"- {n}: {why}")
+            bad_ids = {cid for n in names for cid, v in known.items() if v['set'] == n}
+            dropped = _drop_premium_ids(bad_ids)
+            lines.append(f"Dropped {len(dropped)} emoji from these packs for now. To keep them dropped after a restart, set "
+                         f"PREMIUM_BLOCKED_SETS={','.join(names)}")
+        else:
+            lines.append("Every pack passed the live test.")
 
     # Live test 1: custom emoji inside text
     test_id = next((i for i in list(PREMIUM_AVATAR_IDS.values()) + list(PREMIUM_ANNOUNCE_IDS.values())
