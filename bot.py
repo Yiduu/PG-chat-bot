@@ -1710,6 +1710,21 @@ def _without_premium_icons_json(markup):
     return {**markup, 'inline_keyboard': rows}
 
 
+def _disable_premium_temporarily(minutes=15):
+    """Switch icons off, then retry automatically so one bad response can't kill them forever."""
+    global PREMIUM_EMOJIS_ON
+    PREMIUM_EMOJIS_ON = False
+    import threading
+
+    def _re_enable():
+        global PREMIUM_EMOJIS_ON
+        PREMIUM_EMOJIS_ON = os.getenv('PREMIUM_EMOJIS', '1').strip().lower() not in ('0', 'false', 'no', 'off')
+
+    t = threading.Timer(minutes * 60, _re_enable)
+    t.daemon = True
+    t.start()
+
+
 def _tg_post_json(url, payload, timeout):
     """_tg_session.post(url, json=payload) for sends that carry a JSON inline keyboard: the buttons get
     the same label icons as every other keyboard (not in the channel, where icons don't work). If
@@ -1729,7 +1744,7 @@ def _tg_post_json(url, payload, timeout):
         retry_resp = _tg_session.post(url, json=retry, timeout=timeout)
         try:
             if retry_resp.json().get('ok'):
-                PREMIUM_EMOJIS_ON = False   # a plain keyboard worked, so the icon setup is what is wrong
+                _disable_premium_temporarily()   # a plain keyboard worked, so the icon setup is what is wrong
                 logger.warning("Premium emoji buttons disabled for this run (set PREMIUM_EMOJIS=0 or fix the IDs)")
         except Exception:
             pass
@@ -1761,8 +1776,8 @@ def _install_premium_emoji_fallback():
             result = await original_post(self, endpoint, data, *args, **kwargs)
             if endpoint in ('sendMessage', 'sendPhoto', 'sendVoice', 'sendAudio'):
                 # Only a send to a chat where icons are allowed proves the setup itself is bad.
-                PREMIUM_EMOJIS_ON = False
-                logger.warning("Premium emoji buttons disabled for this run (set PREMIUM_EMOJIS=0 or fix the IDs)")
+                _disable_premium_temporarily()
+                logger.warning("Premium emoji buttons disabled for 15 min (set PREMIUM_EMOJIS=0 or fix the IDs)")
             return result
 
     Bot._post = _post_with_fallback
