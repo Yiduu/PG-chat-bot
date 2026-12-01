@@ -1710,19 +1710,62 @@ def _without_premium_icons_json(markup):
     return {**markup, 'inline_keyboard': rows}
 
 
-def _disable_premium_temporarily(minutes=15):
-    """Switch icons off, then retry automatically so one bad response can't kill them forever."""
+# ---- Premium icon circuit breaker ---------------------------------------------------------
+# One rejected keyboard must not switch every premium button off. A rejected message is simply
+# re-sent without icons (the user loses nothing). Only when icon sends keep failing back to back
+# (3 in a row, no icon send succeeding in between) are the icons paused - for 2 minutes, then they
+# are tried again by themselves. /premiumcheck (admin) shows the state and the last Telegram error.
+_PREMIUM_DEFAULT_ON = PREMIUM_EMOJIS_ON
+_PREMIUM_STATE = {'fails': 0, 'tripped_until': 0.0, 'trips': 0, 'rejected': 0, 'accepted': 0,
+                  'last_error': '', 'last_error_at': None}
+PREMIUM_TRIP_AFTER = 3
+PREMIUM_PAUSE_SECONDS = 120
+
+
+def _premium_refresh():
+    """Lazy re-enable: called on every send, no timer threads."""
     global PREMIUM_EMOJIS_ON
-    PREMIUM_EMOJIS_ON = False
-    import threading
+    st = _PREMIUM_STATE
+    if st['tripped_until'] and time.time() >= st['tripped_until']:
+        st['tripped_until'] = 0.0
+        st['fails'] = 0
+        PREMIUM_EMOJIS_ON = _PREMIUM_DEFAULT_ON
+        logger.info("Premium emoji buttons are being tried again")
 
-    def _re_enable():
-        global PREMIUM_EMOJIS_ON
-        PREMIUM_EMOJIS_ON = os.getenv('PREMIUM_EMOJIS', '1').strip().lower() not in ('0', 'false', 'no', 'off')
 
-    t = threading.Timer(minutes * 60, _re_enable)
-    t.daemon = True
-    t.start()
+def _premium_icon_rejected(error_text=''):
+    """A keyboard with icons was rejected but the same keyboard without them went through."""
+    global PREMIUM_EMOJIS_ON
+    st = _PREMIUM_STATE
+    st['rejected'] += 1
+    st['fails'] += 1
+    st['last_error'] = str(error_text)[:300]
+    st['last_error_at'] = time.time()
+    if st['fails'] >= PREMIUM_TRIP_AFTER and PREMIUM_EMOJIS_ON:
+        PREMIUM_EMOJIS_ON = False
+        st['tripped_until'] = time.time() + PREMIUM_PAUSE_SECONDS
+        st['trips'] += 1
+        logger.warning(f"Premium emoji buttons paused for {PREMIUM_PAUSE_SECONDS}s after {st['fails']} rejections in a row "
+                       f"(last error: {st['last_error']}). Run /premiumcheck to see why.")
+
+
+def _premium_icon_accepted():
+    st = _PREMIUM_STATE
+    st['accepted'] += 1
+    st['fails'] = 0
+
+
+def _markup_has_icons(markup):
+    """True when an inline/reply keyboard (PTB object or JSON dict) carries at least one icon."""
+    try:
+        if isinstance(markup, dict):
+            rows = markup.get('inline_keyboard') or markup.get('keyboard') or []
+            return any(isinstance(b, dict) and _ICON_FIELD in b for row in rows for b in row)
+        d = markup.to_dict()
+        rows = d.get('inline_keyboard') or d.get('keyboard') or []
+        return any(isinstance(b, dict) and _ICON_FIELD in b for row in rows for b in row)
+    except Exception:
+        return False
 
 
 def _tg_post_json(url, payload, timeout):
@@ -1730,7 +1773,7 @@ def _tg_post_json(url, payload, timeout):
     the same label icons as every other keyboard (not in the channel, where icons don't work). If
     Telegram rejects the message and it had icons, it is resent once without them, so a bad icon
     setup can never swallow a notification. Returns the requests response either way."""
-    global PREMIUM_EMOJIS_ON
+    _premium_refresh()
     decorated = None
     markup = payload.get('reply_markup')
     if isinstance(markup, dict) and str(payload.get('chat_id')) != str(CHANNEL_ID):
@@ -1744,11 +1787,12 @@ def _tg_post_json(url, payload, timeout):
         retry_resp = _tg_session.post(url, json=retry, timeout=timeout)
         try:
             if retry_resp.json().get('ok'):
-                _disable_premium_temporarily()   # a plain keyboard worked, so the icon setup is what is wrong
-                logger.warning("Premium emoji buttons disabled for this run (set PREMIUM_EMOJIS=0 or fix the IDs)")
+                _premium_icon_rejected(resp.text)   # a plain keyboard worked, so the icons were the problem
         except Exception:
             pass
         return retry_resp
+    if decorated is not None and resp.status_code == 200:
+        _premium_icon_accepted()
     return resp
 
 
@@ -1760,30 +1804,201 @@ def _install_premium_emoji_fallback():
     original_post = Bot._post
 
     async def _post_with_fallback(self, endpoint, data=None, *args, **kwargs):
-        global PREMIUM_EMOJIS_ON
+        _premium_refresh()
         if data and data.get('reply_markup') is not None and str(data.get('chat_id')) != str(CHANNEL_ID):
             decorated = _with_label_icons(data['reply_markup'])
             if decorated is not None:
                 data = {**data, 'reply_markup': decorated}
+        has_icons = bool(data and data.get('reply_markup') is not None and _markup_has_icons(data['reply_markup']))
         try:
-            return await original_post(self, endpoint, data, *args, **kwargs)
+            result = await original_post(self, endpoint, data, *args, **kwargs)
+            if has_icons and endpoint in ('sendMessage', 'sendPhoto', 'sendVoice', 'sendAudio'):
+                _premium_icon_accepted()
+            return result
         except BadRequest as exc:
             plain_markup = _without_premium_icons((data or {}).get('reply_markup')) if PREMIUM_EMOJIS_ON else None
-            if plain_markup is None:
+            if plain_markup is None or not has_icons:
                 raise
             logger.warning(f"Premium emoji button rejected by Telegram ({exc}); retrying without icons")
             data = {**data, 'reply_markup': plain_markup}
             result = await original_post(self, endpoint, data, *args, **kwargs)
             if endpoint in ('sendMessage', 'sendPhoto', 'sendVoice', 'sendAudio'):
-                # Only a send to a chat where icons are allowed proves the setup itself is bad.
-                _disable_premium_temporarily()
-                logger.warning("Premium emoji buttons disabled for 15 min (set PREMIUM_EMOJIS=0 or fix the IDs)")
+                # The same message went through without icons, so the icons were the problem.
+                _premium_icon_rejected(exc)
             return result
 
     Bot._post = _post_with_fallback
 
 
 _install_premium_emoji_fallback()
+
+
+def _premium_id_groups():
+    """Every premium emoji ID the bot uses, by group: {group: {id: label}}."""
+    groups = {
+        'buttons': {v: k for k, v in PREMIUM_EMOJI_IDS.items() if v},
+        'avatars': {v: k for k, v in PREMIUM_AVATAR_IDS.items()},
+        'announcement': {v: k for k, v in PREMIUM_ANNOUNCE_IDS.items()},
+    }
+    try:
+        groups['sex'] = {v: k for k, v in PREMIUM_SEX_IDS.items()}
+    except NameError:
+        pass
+    return groups
+
+
+def inspect_premium_ids():
+    """Ask Telegram about every premium emoji ID (getCustomEmojiStickers).
+    Returns {'known': {id: {'animated': bool}}, 'groups': ..., 'error': str|None}."""
+    groups = _premium_id_groups()
+    all_ids = sorted({i for g in groups.values() for i in g})
+    known = {}
+    for i in range(0, len(all_ids), 200):
+        resp = _bc_api('getCustomEmojiStickers', {'custom_emoji_ids': all_ids[i:i + 200]})
+        if not resp or not resp.get('ok'):
+            return {'known': known, 'groups': groups,
+                    'error': (resp or {}).get('description') or 'Telegram did not answer'}
+        for st in resp.get('result') or []:
+            cid = str(st.get('custom_emoji_id') or '')
+            if cid:
+                known[cid] = {'animated': bool(st.get('is_animated') or st.get('is_video'))}
+    return {'known': known, 'groups': groups, 'error': None}
+
+
+def validate_premium_ids():
+    """At startup: drop IDs Telegram doesn't know. One unknown ID inside a keyboard gets the WHOLE
+    keyboard rejected, which used to switch every premium button off; unknown IDs in text just show
+    the plain emoji. Also logs how many of the emoji are static (a static custom emoji can't animate)."""
+    try:
+        info = inspect_premium_ids()
+        if info['error']:
+            logger.warning(f"Premium emoji check skipped: {info['error']}")
+            return
+        known = info['known']
+        dropped = []
+        for key, cid in list(PREMIUM_EMOJI_IDS.items()):
+            if cid and cid not in known:
+                PREMIUM_EMOJI_IDS.pop(key, None)
+                dropped.append(f"button:{key}")
+        for emoji, cid in list(PREMIUM_AVATAR_IDS.items()):
+            if cid not in known:
+                PREMIUM_AVATAR_IDS.pop(emoji, None)
+                dropped.append(f"avatar:{emoji}")
+        for emoji, cid in list(PREMIUM_ANNOUNCE_IDS.items()):
+            if cid not in known:
+                PREMIUM_ANNOUNCE_IDS.pop(emoji, None)
+                dropped.append(f"announce:{emoji}")
+        try:
+            for emoji, cid in list(PREMIUM_SEX_IDS.items()):
+                if cid not in known:
+                    PREMIUM_SEX_IDS.pop(emoji, None)
+                    dropped.append(f"sex:{emoji}")
+        except NameError:
+            pass
+        animated = sum(1 for v in known.values() if v['animated'])
+        logger.info(f"Premium emoji check: {len(known)} valid ({animated} animated, {len(known) - animated} static)"
+                    + (f"; dropped unknown IDs: {', '.join(dropped)}" if dropped else ""))
+    except Exception as e:
+        logger.error(f"Premium emoji check failed: {e}")
+
+
+async def premium_check(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Admin only. Tests, live, whether Telegram is accepting premium emoji from this bot right now
+    (in text and as button icons), checks every ID, and shows the icon circuit breaker.
+    /premiumcheck reset  - clears the breaker and tries the button icons again straight away."""
+    global PREMIUM_EMOJIS_ON
+    msg = update.effective_message
+    user = update.effective_user
+    if not msg or not user or not ADMIN_ID or str(user.id) != str(ADMIN_ID):
+        return
+    if context.args and context.args[0].lower() == 'reset':
+        st = _PREMIUM_STATE
+        st.update({'fails': 0, 'tripped_until': 0.0})
+        PREMIUM_EMOJIS_ON = _PREMIUM_DEFAULT_ON
+        await msg.reply_text("Button icons are switched back on and the failure count is cleared.")
+        return
+
+    await msg.reply_text("Checking premium emoji, one moment...")
+    lines = ["Premium emoji check", ""]
+    chat_id = msg.chat_id
+
+    is_prem = getattr(user, 'is_premium', None)
+    lines.append(f"Your Telegram Premium: {'yes' if is_prem else 'NO (or not reported)'}")
+
+    info = await asyncio.to_thread(inspect_premium_ids)
+    if info['error']:
+        lines.append(f"ID check failed: {info['error']}")
+        known = {}
+    else:
+        known = info['known']
+        lines.append("")
+        lines.append("Emoji IDs (valid / animated / total):")
+        for name, g in info['groups'].items():
+            valid = [i for i in g if i in known]
+            anim = [i for i in valid if known[i]['animated']]
+            lines.append(f"- {name}: {len(valid)} valid, {len(anim)} animated, {len(g)} in use")
+            bad = [g[i] for i in g if i not in known]
+            if bad:
+                lines.append(f"  unknown to Telegram: {', '.join(bad[:8])}{' ...' if len(bad) > 8 else ''}")
+            static = [g[i] for i in valid if not known[i]['animated']]
+            if static:
+                lines.append(f"  static (will not animate): {', '.join(static[:8])}{' ...' if len(static) > 8 else ''}")
+
+    # Live test 1: custom emoji inside text
+    test_id = next((i for i in list(PREMIUM_AVATAR_IDS.values()) + list(PREMIUM_ANNOUNCE_IDS.values())
+                    if (not known) or (i in known and known[i]['animated'])), None)
+    lines.append("")
+    if test_id:
+        r = await asyncio.to_thread(_bc_api, 'sendMessage', {
+            'chat_id': chat_id, 'parse_mode': 'HTML',
+            'text': f'Text test: <tg-emoji emoji-id="{test_id}">\U0001F525</tg-emoji> (this fire should be animated)'})
+        if r and r.get('ok'):
+            ents = (r.get('result') or {}).get('entities') or []
+            kept = any(e.get('type') == 'custom_emoji' for e in ents)
+            lines.append("Premium emoji in text: " + ("WORKING (Telegram kept the custom emoji)" if kept else
+                         "BLOCKED - Telegram removed the custom emoji, so everything in text shows as a plain emoji"))
+        else:
+            lines.append(f"Premium emoji in text: error - {(r or {}).get('description', 'no answer')}")
+    else:
+        lines.append("Premium emoji in text: no valid animated emoji to test with")
+
+    # Live test 2: icon on a button
+    btn_id = next((i for i in PREMIUM_EMOJI_IDS.values() if i and ((not known) or i in known)), None)
+    if btn_id:
+        r = await asyncio.to_thread(_bc_api, 'sendMessage', {
+            'chat_id': chat_id, 'text': 'Button test',
+            'reply_markup': {'inline_keyboard': [[{'text': 'Icon button', 'callback_data': 'noop',
+                                                    _ICON_FIELD: btn_id}]]}})
+        if r and r.get('ok'):
+            kb = ((r.get('result') or {}).get('reply_markup') or {}).get('inline_keyboard') or [[{}]]
+            kept = _ICON_FIELD in (kb[0][0] if kb and kb[0] else {})
+            lines.append("Premium icons on buttons: " + ("WORKING" if kept else
+                         "BLOCKED - Telegram accepted the message but dropped the icon"))
+        else:
+            lines.append(f"Premium icons on buttons: REJECTED - {(r or {}).get('description', 'no answer')}")
+    else:
+        lines.append("Premium icons on buttons: no valid button icon to test with")
+
+    st = _PREMIUM_STATE
+    lines.append("")
+    state = "ON"
+    if not _PREMIUM_DEFAULT_ON:
+        state = "OFF (PREMIUM_EMOJIS=0)"
+    elif st['tripped_until']:
+        state = f"PAUSED for {max(0, int(st['tripped_until'] - time.time()))}s more (will retry by itself)"
+    lines.append(f"Button icons in the bot: {state}")
+    lines.append(f"Keyboards with icons accepted: {st['accepted']}, rejected: {st['rejected']}, pauses: {st['trips']}")
+    if st['last_error']:
+        when = datetime.fromtimestamp(st['last_error_at']).strftime('%b %d %H:%M') if st['last_error_at'] else ''
+        lines.append(f"Last Telegram error ({when}): {st['last_error']}")
+
+    lines.append("")
+    if not is_prem:
+        lines.append("Most likely cause: the account that owns the bot has no active Telegram Premium. "
+                     "Telegram only accepts premium emoji from a bot while its owner has Premium (or the bot "
+                     "owns a Fragment username). Renew Premium and they animate again - no code change needed.")
+    lines.append("Use /premiumcheck reset to try the button icons again right now.")
+    await msg.reply_text("\n".join(lines))
 
 
 async def emoji_id_helper(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -13254,6 +13469,8 @@ async def set_bot_commands(app):
         )
     except Exception as e:
         logger.error(f"Could not enlarge the default executor: {e}")
+    # Check every premium emoji ID with Telegram in the background (drops unknown ones, logs animated vs static)
+    asyncio.get_running_loop().run_in_executor(None, validate_premium_ids)
     commands = [
         BotCommand("start", "Start the bot and open the menu"),
         BotCommand("webapp", "Open Web App"),
@@ -13970,6 +14187,7 @@ def main():
     # Add your handlers
     # Admin helper: send a premium emoji to the bot to get its custom_emoji_id (own group, never blocks others)
     app.add_handler(MessageHandler(filters.Entity("custom_emoji"), emoji_id_helper), group=-5)
+    app.add_handler(CommandHandler("premiumcheck", premium_check))
     app.add_handler(CommandHandler("menu", menu))
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("webapp", mini_app_command))
