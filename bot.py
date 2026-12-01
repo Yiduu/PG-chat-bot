@@ -9251,11 +9251,17 @@ async def show_avatar_selection(update: Update, context: ContextTypes.DEFAULT_TY
     start = page * AVATAR_PAGE_SIZE
     emojis = AVATAR_EMOJIS[start:start + AVATAR_PAGE_SIZE]
 
+    # The page is shown as a grid of premium (animated) emoji in the message text, numbered; the
+    # buttons below carry the same numbers. Button labels can't hold a custom emoji by themselves,
+    # so numbering keeps the real premium look visible and the choice one tap. Avatars without a
+    # premium version show as the normal emoji.
     keyboard = []
-    # 5 emojis per row
+    grid_lines = []
     for i in range(0, len(emojis), 5):
-        row = [InlineKeyboardButton(e, callback_data=f"set_avatar_{e}") for e in emojis[i:i + 5]]
-        keyboard.append(row)
+        chunk = emojis[i:i + 5]
+        grid_lines.append("   ".join(f"{start + i + j + 1} {avatar_md(e)}" for j, e in enumerate(chunk)))
+        keyboard.append([InlineKeyboardButton(str(start + i + j + 1), callback_data=f"set_avatar_{e}")
+                         for j, e in enumerate(chunk)])
 
     nav_row = []
     if page > 0:
@@ -9272,7 +9278,8 @@ async def show_avatar_selection(update: Update, context: ContextTypes.DEFAULT_TY
 
     text = (
         "*Select Avatar Emoji*\n\n"
-        "Choose an emoji to display next to your name:\n\n"
+        "Tap the number of the emoji you want next to your name:\n\n"
+        + "\n\n".join(grid_lines) + "\n\n"
         "_This will appear on your profile, comments, and the leaderboard\\._"
     )
 
