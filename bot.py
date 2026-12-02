@@ -4170,6 +4170,9 @@ PREMIUM_ANNOUNCE_IDS = {
     '\U0001F947': '5961051261204696786',  # 🥇 1st (only 1st has a premium version outside the restricted pack)
     '\U0001F389': '5994502837327892086',  # 🎉 congratulations
     '\U0001F64F': '6190572947703335897',  # 🙏 thanks
+    '\U0001F948': '5283195573812340110',  # 🥈 2nd
+    '\U0001F949': '5282750778409233531',  # 🥉 3rd
+    '\U0001F3C6': '5409008750893734809',  # 🏆 title
 }
 
 
@@ -4347,8 +4350,9 @@ def normalize_revealed_sex(value):
 # Env: PREMIUM_SEX=0 turns it off.
 PREMIUM_SEX_ON = os.getenv('PREMIUM_SEX', '1').strip().lower() not in ('0', 'false', 'no', 'off')
 PREMIUM_SEX_IDS = {
-    # No premium 👨/👩 exists outside the restricted pack, so they show as normal emoji for now.
-    # Add '👨': '<id>' and '👩': '<id>' here when you have a pack with them.
+    # The pack has no 👨/👩, so male shows as the premium 🚹 and female as the premium 🚺.
+    '\U0001F468': '5429564911048992647',  # 👨 -> 🚹
+    '\U0001F469': '5429474729620677471',  # 👩 -> 🚺
 }
 
 def sex_html(sex):
