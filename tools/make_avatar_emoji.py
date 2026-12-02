@@ -114,9 +114,11 @@ def main():
     ap.add_argument('out_dir')
     ap.add_argument('--bot', default='bot.py')
     ap.add_argument('--font', default=FONT_PATH)
+    ap.add_argument('--only', default='', help='build just these emoji (e.g. 👨👩) into avatar_emoji_<zipnum>.zip')
+    ap.add_argument('--zipnum', type=int, default=0)
     a = ap.parse_args()
     os.makedirs(a.out_dir, exist_ok=True)
-    emojis = avatar_list(a.bot)
+    emojis = [c for c in a.only if c != '\ufe0f'] if a.only else avatar_list(a.bot)
     jobs = [(e, i, a.out_dir, a.font) for i, e in enumerate(emojis)]
     done, failed = [], []
     with ProcessPoolExecutor() as ex:
@@ -126,7 +128,7 @@ def main():
     files = [out for _, out, _ in done]
     big = [f for f in files if os.path.getsize(f) > 256 * 1024]
     print('files over 256 KB:', big)
-    for n, i in enumerate(range(0, len(files), 200), 1):
+    for n, i in enumerate(range(0, len(files), 200), a.zipnum or 1):
         zp = os.path.join(a.out_dir, f"avatar_emoji_{n}.zip")
         with zipfile.ZipFile(zp, 'w', zipfile.ZIP_STORED) as z:
             for f in files[i:i + 200]:

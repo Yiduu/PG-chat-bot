@@ -1948,7 +1948,10 @@ def load_custom_avatar_emoji():
         n = 0
         for r in rows:
             k = (r['emoji'] if isinstance(r, dict) else r[0]).replace('️', '')
-            PREMIUM_AVATAR_IDS.setdefault(k, r['emoji_id'] if isinstance(r, dict) else r[1])   # only fills avatars with no premium emoji yet
+            cid = r['emoji_id'] if isinstance(r, dict) else r[1]
+            if k in ('\U0001F468', '\U0001F469'):
+                PREMIUM_SEX_IDS[k] = cid   # your own animated 👨/👩 replace the 🚹/🚺 stand-ins
+            PREMIUM_AVATAR_IDS.setdefault(k, cid)
             n += 1
         if n:
             order = {e: i for i, e in enumerate(AVATAR_EMOJIS)}
