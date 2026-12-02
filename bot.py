@@ -1639,6 +1639,18 @@ def premium_button(text, key, icon_text=None, **kwargs):
     return InlineKeyboardButton(text, **kwargs)
 
 
+_AVATAR_BLANK = "\u3164"  # invisible label: avatar picker buttons show only their premium icon
+
+
+def _restore_avatar_label(d):
+    """When the icon of an avatar-picker button is removed, give the button its plain emoji back
+    (otherwise it would be an empty-looking button)."""
+    cb = d.get('callback_data') or ''
+    if d.get('text') == _AVATAR_BLANK and cb.startswith('set_avatar_'):
+        d['text'] = cb.split('_', 2)[2]
+    return d
+
+
 def _without_premium_icons(markup):
     """Copy of `markup` with icon_custom_emoji_id removed from every button, or None when it had
     none (buttons are immutable in PTB 20, so a new markup is built)."""
@@ -1669,6 +1681,7 @@ def _without_premium_icons(markup):
             d = btn.to_dict()
             if d.pop(_ICON_FIELD, None) is not None:
                 removed = True
+                _restore_avatar_label(d)
             new_row.append(d)
         rows.append(new_row)
     return InlineKeyboardMarkup.de_json({'inline_keyboard': rows}, None) if removed else None
@@ -1705,7 +1718,8 @@ def _with_label_icons_json(markup):
 
 def _without_premium_icons_json(markup):
     """Copy of a JSON inline keyboard with every icon_custom_emoji_id removed."""
-    rows = [[{k: v for k, v in b.items() if k != _ICON_FIELD} if isinstance(b, dict) else b for b in row]
+    rows = [[_restore_avatar_label({k: v for k, v in b.items() if k != _ICON_FIELD}) if isinstance(b, dict) else b
+             for b in row]
             for row in markup['inline_keyboard']]
     return {**markup, 'inline_keyboard': rows}
 
@@ -9086,17 +9100,21 @@ async def show_avatar_selection(update: Update, context: ContextTypes.DEFAULT_TY
     start = page * AVATAR_PAGE_SIZE
     emojis = AVATAR_EMOJIS[start:start + AVATAR_PAGE_SIZE]
 
-    # The page is shown as a grid of premium (animated) emoji in the message text, numbered; the
-    # buttons below carry the same numbers. Button labels can't hold a custom emoji by themselves,
-    # so numbering keeps the real premium look visible and the choice one tap. Avatars without a
-    # premium version show as the normal emoji.
+    # Each avatar is a button showing its premium (animated) emoji as the button icon, with an
+    # invisible label. Avatars without a premium version, and everything while premium icons are
+    # off, are plain emoji buttons. If Telegram rejects the icons the keyboard is re-sent with the
+    # plain emoji labels (see _restore_avatar_label), so the picker never ends up blank.
     keyboard = []
-    grid_lines = []
     for i in range(0, len(emojis), 5):
-        chunk = emojis[i:i + 5]
-        grid_lines.append("   ".join(f"{start + i + j + 1} {avatar_md(e)}" for j, e in enumerate(chunk)))
-        keyboard.append([InlineKeyboardButton(str(start + i + j + 1), callback_data=f"set_avatar_{e}")
-                         for j, e in enumerate(chunk)])
+        row = []
+        for e in emojis[i:i + 5]:
+            cid = PREMIUM_AVATAR_IDS.get(e.replace('\ufe0f', '')) if (PREMIUM_AVATARS_ON and PREMIUM_EMOJIS_ON) else None
+            if cid:
+                row.append(InlineKeyboardButton(_AVATAR_BLANK, callback_data=f"set_avatar_{e}",
+                                                api_kwargs={_ICON_FIELD: cid}))
+            else:
+                row.append(InlineKeyboardButton(e, callback_data=f"set_avatar_{e}"))
+        keyboard.append(row)
 
     nav_row = []
     if page > 0:
@@ -9113,8 +9131,7 @@ async def show_avatar_selection(update: Update, context: ContextTypes.DEFAULT_TY
 
     text = (
         "*Select Avatar Emoji*\n\n"
-        "Tap the number of the emoji you want next to your name:\n\n"
-        + "\n\n".join(grid_lines) + "\n\n"
+        "Choose an emoji to display next to your name:\n\n"
         "_This will appear on your profile, comments, and the leaderboard\\._"
     )
 
