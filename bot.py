@@ -953,6 +953,7 @@ def _acquire_db_slot():
 def db_execute(query, params=(), fetch=False, fetchone=False):
     """Execute a SQL query using the global connection pool. Raises on error."""
     conn = None
+    params = _strip_marks_params(params)
     _acquire_db_slot()
     try:
         for attempt in (1, 2):
@@ -1211,7 +1212,18 @@ def user_accepts_chat_requests(user_id):
 # ---- keep-alive HTTP session for Telegram Bot API calls made from Flask/worker threads ----
 # requests.post() opens a brand-new TLS connection every call (~100-300ms of handshake). One
 # shared Session with a connection pool reuses them.
-_tg_session = requests.Session()
+class _RichSession(requests.Session):
+    """Session whose JSON sends go through _rich_payload (premium avatar / sex emoji in names)."""
+    def post(self, url, data=None, json=None, **kw):
+        try:
+            if isinstance(json, dict):
+                json = _rich_payload(str(url).rsplit('/', 1)[-1], json)
+        except Exception as e:
+            logger.error(f"rich payload failed: {e}")
+        return super().post(url, data=data, json=json, **kw)
+
+
+_tg_session = _RichSession()
 _tg_adapter = requests.adapters.HTTPAdapter(pool_connections=4, pool_maxsize=20)
 _tg_session.mount("https://", _tg_adapter)
 
@@ -1782,6 +1794,114 @@ def _markup_has_icons(markup):
         return False
 
 
+# ---- Premium avatar / sex emoji in every message that shows a name -------------------------
+# get_display_name & co. wrap the avatar in U+2063 and the sex emoji in U+2064 markers (invisible).
+# Right before a message is sent, _rich_payload turns each marker pair into a premium custom emoji
+# (HTML <tg-emoji>, MarkdownV2 ![](tg://emoji), or a custom_emoji entity for plain text) when that
+# emoji has a premium version, and ALWAYS removes the markers - so buttons, the database, the Mini App
+# and any message that can't carry custom emoji just see the normal emoji.
+_MARK_AV, _MARK_SEX = '\u2063', '\u2064'
+_MARK_RE = re.compile('([\u2063\u2064])(.+?)\\1', re.S)
+_MARK_ANY = re.compile('[\u2063\u2064]')
+_RICH_ENDPOINTS = {'sendMessage', 'editMessageText', 'sendPhoto', 'sendVideo', 'sendAnimation',
+                   'sendDocument', 'sendAudio', 'sendVoice', 'editMessageCaption'}
+
+
+def strip_marks(text):
+    return _MARK_ANY.sub('', text) if isinstance(text, str) else text
+
+
+def _strip_marks_params(params):
+    try:
+        if isinstance(params, (tuple, list)):
+            if any(isinstance(x, str) and ('\u2063' in x or '\u2064' in x) for x in params):
+                return type(params)(strip_marks(x) for x in params)
+        elif isinstance(params, dict):
+            return {k: strip_marks(v) for k, v in params.items()}
+    except Exception:
+        pass
+    return params
+
+
+def _mark_id(mark, emoji):
+    if mark == _MARK_SEX:
+        return PREMIUM_SEX_IDS.get(emoji.replace('\ufe0f', '')) if PREMIUM_SEX_ON else None
+    return PREMIUM_AVATAR_IDS.get(emoji.replace('\ufe0f', '')) if PREMIUM_AVATARS_ON else None
+
+
+def _rich_text(text, parse_mode, allow_entities):
+    """(new_text, entities or None)."""
+    if not isinstance(text, str) or not _MARK_ANY.search(text):
+        return text, None
+    if not PREMIUM_EMOJIS_ON:
+        return strip_marks(text), None
+    if parse_mode == 'HTML':
+        def h(m):
+            cid = _mark_id(m.group(1), m.group(2))
+            return f'<tg-emoji emoji-id="{cid}">{m.group(2)}</tg-emoji>' if cid else m.group(2)
+        return strip_marks(_MARK_RE.sub(h, text)), None
+    if parse_mode == 'MarkdownV2':
+        def h(m):
+            cid = _mark_id(m.group(1), m.group(2))
+            return f"![{m.group(2)}](tg://emoji?id={cid})" if cid else m.group(2)
+        return strip_marks(_MARK_RE.sub(h, text)), None
+    if parse_mode is None and allow_entities:
+        out, ents, pos, last = [], [], 0, 0
+        for m in _MARK_RE.finditer(text):
+            seg = text[last:m.start()]
+            out.append(seg)
+            pos += len(seg.encode('utf-16-le')) // 2
+            em = m.group(2)
+            n = len(em.encode('utf-16-le')) // 2
+            cid = _mark_id(m.group(1), em)
+            if cid:
+                ents.append({'type': 'custom_emoji', 'offset': pos, 'length': n, 'custom_emoji_id': cid})
+            out.append(em)
+            pos += n
+            last = m.end()
+        out.append(text[last:])
+        return strip_marks(''.join(out)), (ents or None)
+    return strip_marks(text), None
+
+
+def _strip_marks_markup(markup):
+    try:
+        if isinstance(markup, dict):
+            s = json.dumps(markup, ensure_ascii=False)
+            return json.loads(strip_marks(s)) if _MARK_ANY.search(s) else markup
+        if markup is None or not hasattr(markup, 'to_dict'):
+            return markup
+        s = json.dumps(markup.to_dict(), ensure_ascii=False)
+        if not _MARK_ANY.search(s):
+            return markup
+        return type(markup).de_json(json.loads(strip_marks(s)), None)
+    except Exception:
+        return markup
+
+
+def _rich_payload(endpoint, data):
+    """Copy of an outgoing Bot API payload with name markers resolved (see above)."""
+    if not isinstance(data, dict):
+        return data
+    changed = {}
+    for field, ent_field in (('text', 'entities'), ('caption', 'caption_entities')):
+        v = data.get(field)
+        if isinstance(v, str) and _MARK_ANY.search(v):
+            if endpoint in _RICH_ENDPOINTS:
+                new, ents = _rich_text(v, data.get('parse_mode'), not data.get(ent_field))
+            else:
+                new, ents = strip_marks(v), None
+            changed[field] = new
+            if ents:
+                changed[ent_field] = ents
+    mk = data.get('reply_markup')
+    if mk is not None:
+        nm = _strip_marks_markup(mk)
+        if nm is not mk:
+            changed['reply_markup'] = nm
+    return {**data, **changed} if changed else data
+
+
 def _tg_post_json(url, payload, timeout):
     """_tg_session.post(url, json=payload) for sends that carry a JSON inline keyboard: the buttons get
     the same label icons as every other keyboard (not in the channel, where icons don't work). If
@@ -1819,6 +1939,11 @@ def _install_premium_emoji_fallback():
 
     async def _post_with_fallback(self, endpoint, data=None, *args, **kwargs):
         _premium_refresh()
+        try:
+            if isinstance(data, dict):
+                data = _rich_payload(endpoint, data)
+        except Exception as e:
+            logger.error(f"rich payload failed: {e}")
         if data and data.get('reply_markup') is not None and str(data.get('chat_id')) != str(CHANNEL_ID):
             decorated = _with_label_icons(data['reply_markup'])
             if decorated is not None:
@@ -4316,12 +4441,19 @@ def get_display_name(user_data):
     """Avatar + name with the sex emoji (👨/👩) first."""
     return get_display_name_with_sex(user_data)
 
+def _mk_avatar(emoji):
+    """Avatar wrapped in markers when it has a premium version (resolved in _rich_payload)."""
+    return f"{_MARK_AV}{emoji}{_MARK_AV}" if emoji and PREMIUM_AVATARS_ON and PREMIUM_AVATAR_IDS.get(str(emoji).replace('\ufe0f', '')) else (emoji or "")
+
+def _mk_sex(sex):
+    return f"{_MARK_SEX}{sex}{_MARK_SEX}" if sex and PREMIUM_SEX_ON and PREMIUM_SEX_IDS.get(sex) else (sex or "")
+
 def get_plain_name(user_data):
     """Avatar + name, no sex (for cards that print the sex separately)"""
     if not user_data:
         return "Anonymous"
     
-    emoji = user_data.get('avatar_emoji') or ""
+    emoji = _mk_avatar(user_data.get('avatar_emoji') or "")
     name = user_data.get('anonymous_name') or "Anonymous"
     
     if emoji:
@@ -4338,7 +4470,7 @@ def get_display_name_with_sex(user_data):
     """Like get_display_name, but puts the 👨/👩 first (same look as the comment list)."""
     if not user_data:
         return "Anonymous"
-    prefix = " ".join(x for x in (get_display_sex(user_data), user_data.get('avatar_emoji') or "") if x)
+    prefix = " ".join(x for x in (_mk_sex(get_display_sex(user_data)), _mk_avatar(user_data.get('avatar_emoji') or "")) if x)
     name = user_data.get('anonymous_name') or "Anonymous"
     return f"{prefix} {name}" if prefix else name
 
@@ -22055,7 +22187,7 @@ def mini_app_admin_pending_posts():
                 'media_id': r.get('media_id'),
                 'explicit': bool(r.get('explicit')),
                 'is_thread': bool(r.get('thread_from_post_id')),
-                'author_name': get_display_name(r) if r.get('anonymous_name') else 'Unknown',
+                'author_name': strip_marks(get_display_name(r)) if r.get('anonymous_name') else 'Unknown',
                 'author_sex': r.get('sex') or '👤',
                 'author_avatar': r.get('avatar_emoji') or '',
                 'categories': [c for c in (r.get('categories') or '').split(',') if c],
@@ -22220,7 +22352,7 @@ def mini_app_follow():
             if inserted and target.get('notifications_enabled'):
                 me = db_fetch_one("SELECT anonymous_name, sex, avatar_emoji FROM users WHERE user_id = %s", (user_id,))
                 if me:
-                    name = get_display_name(me)
+                    name = strip_marks(get_display_name(me))
                     _fire_and_forget(
                         send_telegram_message_sync, target_id,
                         f"<b>New Follower!</b>\n<b>{html.escape(name)}</b> started following you.\n"
@@ -22567,7 +22699,7 @@ def mini_app_admin_delete_requests():
         items = []
         for r in rows[:per_page]:
             label = f"Vent - {r['vent_number']:03d}" if r.get('vent_number') else f"Vent #{r['post_id']}"
-            author_name = get_display_name(r) if r.get('anonymous_name') else "Unknown"
+            author_name = strip_marks(get_display_name(r)) if r.get('anonymous_name') else "Unknown"
             created = r.get('created_at')
             items.append({
                 'request_id': r['request_id'],
