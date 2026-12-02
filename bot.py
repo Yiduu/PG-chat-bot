@@ -1639,6 +1639,18 @@ def premium_button(text, key, icon_text=None, **kwargs):
     return InlineKeyboardButton(text, **kwargs)
 
 
+_AVATAR_BLANK = "\u3164"  # invisible label: avatar picker buttons show only their premium icon
+
+
+def _restore_avatar_label(d):
+    """When the icon of an avatar-picker button is removed, give the button its plain emoji back
+    (otherwise it would be an empty-looking button)."""
+    cb = d.get('callback_data') or ''
+    if d.get('text') == _AVATAR_BLANK and cb.startswith('set_avatar_'):
+        d['text'] = cb.split('_', 2)[2]
+    return d
+
+
 def _without_premium_icons(markup):
     """Copy of `markup` with icon_custom_emoji_id removed from every button, or None when it had
     none (buttons are immutable in PTB 20, so a new markup is built)."""
@@ -1669,6 +1681,7 @@ def _without_premium_icons(markup):
             d = btn.to_dict()
             if d.pop(_ICON_FIELD, None) is not None:
                 removed = True
+                _restore_avatar_label(d)
             new_row.append(d)
         rows.append(new_row)
     return InlineKeyboardMarkup.de_json({'inline_keyboard': rows}, None) if removed else None
@@ -1705,7 +1718,8 @@ def _with_label_icons_json(markup):
 
 def _without_premium_icons_json(markup):
     """Copy of a JSON inline keyboard with every icon_custom_emoji_id removed."""
-    rows = [[{k: v for k, v in b.items() if k != _ICON_FIELD} if isinstance(b, dict) else b for b in row]
+    rows = [[_restore_avatar_label({k: v for k, v in b.items() if k != _ICON_FIELD}) if isinstance(b, dict) else b
+             for b in row]
             for row in markup['inline_keyboard']]
     return {**markup, 'inline_keyboard': rows}
 
@@ -1916,6 +1930,153 @@ def validate_premium_ids():
                     + (f"; dropped: {', '.join(dropped)}" if dropped else ""))
     except Exception as e:
         logger.error(f"Premium emoji check failed: {e}")
+
+
+# ---------------------------------------------------------------------------------------------
+# Own animated avatar emoji pack. tools/make_avatar_emoji.py makes avatar_emoji_N.zip (one animated
+# WEBM per avatar, named by codepoints). The admin sends a zip to the bot with the caption
+# /buildemojipack; the bot creates the custom emoji set (owned by the admin account) and stores the
+# emoji -> custom_emoji_id mapping, which then overrides PREMIUM_AVATAR_IDS (picker, comments, profile,
+# leaderboard, broadcasts). Run it again with the same zip to finish a set that was cut off.
+# ---------------------------------------------------------------------------------------------
+def load_custom_avatar_emoji():
+    """Startup: apply the avatar emoji IDs saved by /buildemojipack."""
+    global _BC_EMOJI_RE
+    try:
+        db_execute("CREATE TABLE IF NOT EXISTS custom_avatar_emoji (emoji TEXT PRIMARY KEY, emoji_id TEXT NOT NULL, set_name TEXT)")
+        rows = db_execute("SELECT emoji, emoji_id FROM custom_avatar_emoji", fetch=True) or []
+        n = 0
+        for r in rows:
+            k = (r['emoji'] if isinstance(r, dict) else r[0]).replace('️', '')
+            PREMIUM_AVATAR_IDS[k] = r['emoji_id'] if isinstance(r, dict) else r[1]
+            n += 1
+        if n:
+            order = {e: i for i, e in enumerate(AVATAR_EMOJIS)}
+            AVATAR_EMOJIS.sort(key=lambda e: (e.replace('️', '') not in PREMIUM_AVATAR_IDS, order[e]))
+            BROADCAST_PREMIUM_IDS.update(PREMIUM_AVATAR_IDS)
+            _BC_EMOJI_RE = re.compile('(' + '|'.join(re.escape(k) for k in sorted(BROADCAST_PREMIUM_IDS, key=len, reverse=True)) + ')️?')
+            logger.info(f"Loaded {n} custom avatar emoji from the database")
+    except Exception as e:
+        logger.error(f"Could not load custom avatar emoji: {e}")
+
+
+def _emoji_from_filename(name):
+    base = os.path.splitext(os.path.basename(name))[0]
+    try:
+        e = ''.join(chr(int(h, 16)) for h in base.split('-'))
+    except ValueError:
+        return None
+    return e + '️' if len(e) == 1 and ord(e) > 0x2000 else e
+
+
+def _build_emoji_set(zip_bytes, set_prefix, title, user_id, progress):
+    """Blocking. Creates (or completes) a custom emoji set from the zip. Returns (ok_count, errors)."""
+    import zipfile, io
+    me = _bc_api('getMe')
+    username = ((me or {}).get('result') or {}).get('username')
+    if not username:
+        return 0, ['getMe failed']
+    name = f"{set_prefix}_by_{username}"
+    z = zipfile.ZipFile(io.BytesIO(zip_bytes))
+    items = []
+    for n in sorted(z.namelist()):
+        if n.lower().endswith('.webm') and not n.startswith('__MACOSX'):
+            e = _emoji_from_filename(n)
+            if e:
+                items.append((e, z.read(n)))
+    items = items[:200]
+    errors = []
+
+    def have():
+        r = _bc_api('getStickerSet', {'name': name})
+        if r and r.get('ok'):
+            return r['result']['stickers']
+        return None
+
+    def sticker_json(i, e):
+        return {'sticker': f'attach://f{i}', 'format': 'video', 'emoji_list': [e]}
+
+    existing = have()
+    have_emoji = {s.get('emoji', '').replace('️', '') for s in (existing or [])}
+    todo = [(e, b) for e, b in items if e.replace('️', '') not in have_emoji]
+    if existing is None and todo:
+        first, todo = todo[:50], todo[50:]
+        files = {f'f{i}': (f'f{i}.webm', b, 'video/webm') for i, (e, b) in enumerate(first)}
+        data = {'user_id': user_id, 'name': name, 'title': title, 'sticker_type': 'custom_emoji',
+                'stickers': json.dumps([sticker_json(i, e) for i, (e, b) in enumerate(first)])}
+        r = _bc_api('createNewStickerSet', data=data, files=files, timeout=120)
+        if not (r and r.get('ok')):
+            return 0, [f"createNewStickerSet failed: {(r or {}).get('description', 'no response')}"]
+        progress(f"Set created with {len(first)} emoji...")
+    done_since = 0
+    for e, b in todo:
+        data = {'user_id': user_id, 'name': name, 'sticker': json.dumps(sticker_json(0, e))}
+        r = None
+        for attempt in range(4):
+            r = _bc_api('addStickerToSet', data=data, files={'f0': ('f0.webm', b, 'video/webm')}, timeout=60)
+            if r and r.get('ok'):
+                break
+            desc = (r or {}).get('description', 'no response')
+            wait = ((r or {}).get('parameters') or {}).get('retry_after')
+            if wait:
+                time.sleep(min(int(wait) + 1, 60))
+            elif 'not found' in desc.lower():
+                break
+            else:
+                time.sleep(2)
+        if not (r and r.get('ok')):
+            errors.append(f"{e}: {(r or {}).get('description', 'no response')}")
+        done_since += 1
+        if done_since % 25 == 0:
+            progress(f"Added {done_since}/{len(todo)}...")
+        time.sleep(0.6)
+    final = have() or []
+    saved = 0
+    for s in final:
+        cid, em = s.get('custom_emoji_id'), s.get('emoji')
+        if cid and em:
+            db_execute("INSERT INTO custom_avatar_emoji (emoji, emoji_id, set_name) VALUES (%s, %s, %s) "
+                       "ON CONFLICT (emoji) DO UPDATE SET emoji_id = EXCLUDED.emoji_id, set_name = EXCLUDED.set_name",
+                       (em.replace('️', ''), cid, name))
+            saved += 1
+    return saved, errors
+
+
+async def build_emoji_pack(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Admin: send avatar_emoji_N.zip with the caption /buildemojipack."""
+    msg = update.effective_message
+    user = update.effective_user
+    if not msg or not user or not ADMIN_ID or str(user.id) != str(ADMIN_ID):
+        return
+    doc = msg.document
+    if not doc or not (doc.file_name or '').lower().endswith('.zip'):
+        await msg.reply_text("Send the zip file with /buildemojipack as the caption.")
+        return
+    if doc.file_size and doc.file_size > 20 * 1024 * 1024:
+        await msg.reply_text("That zip is over 20 MB, which is the most a bot can download.")
+        return
+    m = re.search(r'(\d+)', doc.file_name)
+    num = m.group(1) if m else '1'
+    prefix, title = f"pgavatars{num}", f"PG Avatars {num}"
+    await msg.reply_text(f"Building \"{title}\". This takes a few minutes; I'll message you when it's done.")
+    loop = asyncio.get_running_loop()
+    chat_id = msg.chat_id
+
+    def progress(text):
+        asyncio.run_coroutine_threadsafe(context.bot.send_message(chat_id, text), loop)
+
+    try:
+        f = await context.bot.get_file(doc.file_id)
+        data = bytes(await f.download_as_bytearray())
+        saved, errors = await asyncio.to_thread(_build_emoji_set, data, prefix, title, user.id, progress)
+        await asyncio.to_thread(load_custom_avatar_emoji)
+        text = f"Done: {saved} emoji from this set are now used as avatars."
+        if errors:
+            text += f"\n{len(errors)} failed (send the same zip again to retry them):\n" + "\n".join(errors[:15])
+        await msg.reply_text(text)
+    except Exception as e:
+        logger.exception("buildemojipack failed")
+        await msg.reply_text(f"Build failed: {e}")
 
 
 async def premium_check(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -9086,17 +9247,21 @@ async def show_avatar_selection(update: Update, context: ContextTypes.DEFAULT_TY
     start = page * AVATAR_PAGE_SIZE
     emojis = AVATAR_EMOJIS[start:start + AVATAR_PAGE_SIZE]
 
-    # The page is shown as a grid of premium (animated) emoji in the message text, numbered; the
-    # buttons below carry the same numbers. Button labels can't hold a custom emoji by themselves,
-    # so numbering keeps the real premium look visible and the choice one tap. Avatars without a
-    # premium version show as the normal emoji.
+    # Each avatar is a button showing its premium (animated) emoji as the button icon, with an
+    # invisible label. Avatars without a premium version, and everything while premium icons are
+    # off, are plain emoji buttons. If Telegram rejects the icons the keyboard is re-sent with the
+    # plain emoji labels (see _restore_avatar_label), so the picker never ends up blank.
     keyboard = []
-    grid_lines = []
     for i in range(0, len(emojis), 5):
-        chunk = emojis[i:i + 5]
-        grid_lines.append("   ".join(f"{start + i + j + 1} {avatar_md(e)}" for j, e in enumerate(chunk)))
-        keyboard.append([InlineKeyboardButton(str(start + i + j + 1), callback_data=f"set_avatar_{e}")
-                         for j, e in enumerate(chunk)])
+        row = []
+        for e in emojis[i:i + 5]:
+            cid = PREMIUM_AVATAR_IDS.get(e.replace('\ufe0f', '')) if (PREMIUM_AVATARS_ON and PREMIUM_EMOJIS_ON) else None
+            if cid:
+                row.append(InlineKeyboardButton(_AVATAR_BLANK, callback_data=f"set_avatar_{e}",
+                                                api_kwargs={_ICON_FIELD: cid}))
+            else:
+                row.append(InlineKeyboardButton(e, callback_data=f"set_avatar_{e}"))
+        keyboard.append(row)
 
     nav_row = []
     if page > 0:
@@ -9113,8 +9278,7 @@ async def show_avatar_selection(update: Update, context: ContextTypes.DEFAULT_TY
 
     text = (
         "*Select Avatar Emoji*\n\n"
-        "Tap the number of the emoji you want next to your name:\n\n"
-        + "\n\n".join(grid_lines) + "\n\n"
+        "Choose an emoji to display next to your name:\n\n"
         "_This will appear on your profile, comments, and the leaderboard\\._"
     )
 
@@ -14118,6 +14282,7 @@ def main():
         raise SystemExit(1)  # exit non-zero so Render restarts and the failure is visible
 
     # A broadcast cut off by a restart continues where it stopped
+    load_custom_avatar_emoji()
     resume_interrupted_broadcasts()
 
 
@@ -14138,6 +14303,7 @@ def main():
     # Add your handlers
     # Admin helper: send a premium emoji to the bot to get its custom_emoji_id (own group, never blocks others)
     app.add_handler(MessageHandler(filters.Entity("custom_emoji"), emoji_id_helper), group=-5)
+    app.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/buildemojipack") & filters.ChatType.PRIVATE, build_emoji_pack), group=-4)
     app.add_handler(CommandHandler("premiumcheck", premium_check))
     app.add_handler(CommandHandler("menu", menu))
     app.add_handler(CommandHandler("start", start))
