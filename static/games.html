@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="am">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ጨዋታዎች · Christian Vent</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0C0B09;--card:rgba(255,255,255,.04);--line:rgba(255,255,255,.08);--tx:#F0EDE6;--mut:#A09880;--acc:#C9A84C;--acc2:#E8C97A;--ok:#8FD1A9;--bad:#F0A58B}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:Inter,'Noto Sans Ethiopic',system-ui,sans-serif;min-height:100%}
+button{font-family:inherit;cursor:pointer;color:inherit}
+a{color:inherit;text-decoration:none}
+.app{max-width:480px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+.hidden{display:none!important}
+.banner{background:#3a2a0a;color:var(--acc2);font-size:12px;font-weight:700;text-align:center;padding:6px 10px;letter-spacing:.3px}
+.screen{flex:1;display:flex;flex-direction:column;gap:16px;padding:16px 16px 24px}
+.top{display:flex;align-items:center;justify-content:space-between}
+.icon-btn{width:44px;height:44px;border-radius:22px;background:var(--card);border:.5px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;color:var(--acc2)}
+.pill{height:40px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:20px;background:rgba(201,168,76,.12);border:1px solid rgba(201,168,76,.3);font-size:14px;font-weight:700;color:var(--acc2)}
+.title{font-size:18px;font-weight:700}
+.hero{border-radius:16px;background:linear-gradient(135deg,rgba(201,168,76,.14),rgba(201,168,76,.05));border:.5px solid rgba(201,168,76,.3);padding:18px;display:flex;flex-direction:column;gap:10px}
+.lbl{font-size:12px;font-weight:700;color:var(--acc)}
+.mut{color:var(--mut);font-size:13px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;justify-content:space-between;height:116px;padding:14px;border-radius:16px;background:var(--card);border:.5px solid var(--line);text-align:left}
+.tile .ic{width:38px;height:38px;border-radius:12px;background:rgba(201,168,76,.12);display:flex;align-items:center;justify-content:center;color:var(--acc2)}
+.tile b{font-size:15px;font-weight:600;display:block}
+.tile small{font-size:12px;color:var(--mut)}
+.tag{font-size:11px;font-weight:700;border-radius:8px;padding:2px 8px}
+.tag.hot{background:var(--acc);color:var(--bg)}
+.tag.soon{color:var(--acc2);border:1px solid rgba(201,168,76,.4)}
+.tile.dis{opacity:.55;cursor:default}
+.progress{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.progress i{display:block;height:100%;background:var(--acc);border-radius:3px;transition:width .3s}
+.row{display:flex;justify-content:space-between}
+.letters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.slot{width:54px;height:64px;border-radius:14px;font-weight:700;font-size:30px;background:transparent;border:2px dashed rgba(201,168,76,.45)}
+.slot.f{border-style:solid;background:rgba(255,255,255,.06)}
+.slot.ok{background:rgba(111,181,138,.16);border-color:#6FB58A;color:var(--ok)}
+.slot.bad{border-color:#E58A6B}
+.lt{width:56px;height:62px;border-radius:14px;font-weight:700;font-size:28px;background:rgba(201,168,76,.12);border:1.5px solid rgba(201,168,76,.45)}
+.lt.used{visibility:hidden}
+.msg{height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;text-align:center}
+.msg.ok{background:rgba(111,181,138,.16);color:var(--ok)}
+.msg.bad{background:rgba(229,138,107,.16);color:var(--bad)}
+.msg.n{color:var(--mut);font-weight:500;font-size:14px}
+.actions{margin-top:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.btn{height:48px;border-radius:24px;background:var(--card);border:.5px solid rgba(255,255,255,.14);font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn.pri{background:var(--acc);border:0;color:var(--bg);font-weight:700}
+.btn:disabled{opacity:.4}
+.stat{border-radius:16px;background:var(--card);border:.5px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.stat span{font-size:12px;color:var(--mut)}.stat b{font-size:18px}
+.card{height:108px;border-radius:16px;padding:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:#1A1814;border:1.5px solid rgba(201,168,76,.35);transition:transform .15s}
+.card.up{background:var(--tx);border-color:var(--tx);color:#1A1A1A}
+.card.m{background:rgba(201,168,76,.14);border-color:var(--acc);color:var(--tx)}
+.card small{font-size:11px;font-weight:700}
+.card b{font-size:15px;line-height:1.35;text-align:center}
+.card img{width:32px;height:32px;opacity:.85}
+.board{min-height:140px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
+.word{height:46px;padding:0 16px;border-radius:12px;font-size:17px;font-weight:700;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.18)}
+.word.in{background:rgba(201,168,76,.18);border-color:var(--acc)}
+.word.ok{background:rgba(111,181,138,.16);border-color:#6FB58A;color:var(--ok)}
+.lb{height:52px;border-radius:16px;background:var(--card);border:.5px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 14px}
+.lb.me{background:linear-gradient(135deg,rgba(201,168,76,.16),rgba(201,168,76,.06));border:1.5px solid var(--acc)}
+.av{width:32px;height:32px;border-radius:16px;background:rgba(201,168,76,.18);color:var(--acc2);font-weight:700;display:flex;align-items:center;justify-content:center}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:32px}
+.ring{width:116px;height:116px;border-radius:58px;border:3px solid var(--acc);display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(201,168,76,.08)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Loading / locked -->
+  <div id="gate" class="center">
+    <img src="/static/images/vent%20logo.png" alt="" width="56" height="56">
+    <div id="gateMsg" class="mut">በመፈተሽ ላይ…</div>
+  </div>
+
+  <div id="main" class="hidden" style="display:flex;flex-direction:column;flex:1">
+    <div class="banner">ADMIN PREVIEW · ለተጠቃሚዎች ገና አልተለቀቀም · ነጥቦች አይቀመጡም</div>
+
+    <!-- HUB -->
+    <section id="s-hub" class="screen">
+      <div class="top">
+        <div><div style="font-size:26px;font-weight:700">ጨዋታዎች</div><div class="mut" style="font-size:14px">ይጫወቱ፣ ነጥብ ያግኙ</div></div>
+        <div class="pill">★ <span class="pts">0</span></div>
+      </div>
+      <button class="hero" data-go="scramble" style="text-align:left;color:inherit">
+        <span class="lbl">የዕለቱ ፈተና</span>
+        <span style="font-size:18px;font-weight:700;line-height:1.45">ኢየሱስን ለማየት ዛፍ ላይ የወጣውን ሰው ስም አስተካክል</span>
+        <span class="btn pri" style="align-self:flex-end;padding:0 20px">ተጫወት · +50 ነጥብ</span>
+      </button>
+      <div class="row" style="align-items:baseline"><b style="font-size:17px">ጨዋታ ይምረጡ</b><span class="mut">3 ዝግጁ · 3 በቅርቡ</span></div>
+      <div class="grid2">
+        <button class="tile" data-go="scramble"><div class="row"><span class="ic">⇄</span><span class="tag hot">ተወዳጅ</span></div><div><b>ስሙን አስተካክል</b><small>የተበተኑ ፊደላትን አስተካክል</small></div></button>
+        <button class="tile" data-go="verse"><div class="row"><span class="ic">✚</span></div><div><b>ጥቅሱን አቀናብር</b><small>ቃላትን በቅደም ተከተል አድርግ</small></div></button>
+        <button class="tile" data-go="memory"><div class="row"><span class="ic">▣</span></div><div><b>የትውስታ ጨዋታ</b><small>ሰውን ከታሪኩ ጋር አጣምር</small></div></button>
+        <div class="tile dis"><div class="row"><span class="ic">?</span><span class="tag soon">በቅርቡ</span></div><div><b>እኔ ማን ነኝ?</b><small>ከፍንጮቹ ገምት</small></div></div>
+        <div class="tile dis"><div class="row"><span class="ic">⌕</span><span class="tag soon">በቅርቡ</span></div><div><b>ቃል ፍለጋ</b><small>የተደበቁ ስሞችን ፈልግ</small></div></div>
+        <div class="tile dis"><div class="row"><span class="ic">✎</span><span class="tag soon">በቅርቡ</span></div><div><b>ጥቅሱን ሙላ</b><small>የጎደለውን ቃል ፈልግ</small></div></div>
+      </div>
+    </section>
+
+    <!-- SCRAMBLE -->
+    <section id="s-scramble" class="screen hidden">
+      <div class="top"><button class="icon-btn" data-go="hub" aria-label="ተመለስ">‹</button><span class="title">ስሙን አስተካክል</span><span class="pill" id="scTime">0:00</span></div>
+      <div><div class="row mut"><span id="scRound"></span><span>ደረጃ፡ ጀማሪ</span></div><div class="progress" style="margin-top:8px"><i id="scBar"></i></div></div>
+      <div class="hero"><span class="lbl">ፍንጭ</span><span id="scClue" style="font-size:21px;font-weight:700;line-height:1.5"></span><span id="scMeta" class="mut"></span></div>
+      <div id="scMsg" class="msg n">ፊደላቱን በቅደም ተከተል ይንኩ</div>
+      <div id="scSlots" class="letters"></div>
+      <div id="scPool" class="letters" style="padding:6px 0"></div>
+      <div class="actions">
+        <button class="btn" id="scClear">↺ እንደገና</button>
+        <button class="btn" id="scHint">💡 ፍንጭ -5</button>
+        <button class="btn pri" id="scNext">ዝለል »</button>
+      </div>
+    </section>
+
+    <!-- MEMORY -->
+    <section id="s-memory" class="screen hidden">
+      <div class="top"><button class="icon-btn" data-go="hub" aria-label="ተመለስ">‹</button><span class="title">የትውስታ ጨዋታ</span><span style="width:44px"></span></div>
+      <div class="grid3">
+        <div class="stat"><span>ጥንድ</span><b style="color:var(--acc2)"><span id="mPairs">0</span> <small class="mut">ከ6</small></b></div>
+        <div class="stat"><span>እንቅስቃሴ</span><b id="mMoves">0</b></div>
+        <div class="stat"><span>ጊዜ</span><b id="mTime">0:00</b></div>
+      </div>
+      <div id="mGrid" class="grid3"></div>
+      <div id="mMsg" class="msg n">እያንዳንዱን ሰው ከሚታወቅበት ታሪክ ጋር ያጣምሩ</div>
+    </section>
+
+    <!-- VERSE -->
+    <section id="s-verse" class="screen hidden">
+      <div class="top"><button class="icon-btn" data-go="hub" aria-label="ተመለስ">‹</button><span class="title">ጥቅሱን አቀናብር</span><span class="pill">+40</span></div>
+      <div><div class="row mut"><span id="vRound"></span><span>ደረጃ፡ ቀላል</span></div><div class="progress" style="margin-top:8px"><i id="vBar"></i></div></div>
+      <div><div class="lbl">ጥቅሱን አቀናብር</div><div id="vRef" style="font-size:26px;font-weight:700;line-height:1.4"></div></div>
+      <div id="vBoard" class="hero board"></div>
+      <div id="vMsg" class="msg n">ቃላቱን በቅደም ተከተል ይንኩ</div>
+      <div><div class="mut" style="margin-bottom:10px">የቃላት ሳጥን</div><div id="vPool" class="board" style="min-height:0"></div></div>
+      <div class="actions" style="grid-template-columns:1fr 1fr 1.4fr">
+        <button class="btn" id="vUndo">↶ ወደኋላ</button>
+        <button class="btn" id="vHint">💡 ፍንጭ</button>
+        <button class="btn pri" id="vCheck">ጥቅሱን አረጋግጥ</button>
+      </div>
+    </section>
+
+    <!-- RESULTS -->
+    <section id="s-results" class="screen hidden">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+        <div class="ring"><img src="/static/images/vent%20logo.png" alt="" width="34" height="34"><b id="rScore" style="font-size:28px;color:var(--acc2)"></b></div>
+        <div id="rTitle" style="font-size:28px;font-weight:700"></div>
+        <div id="rSub" class="mut" style="font-size:14px"></div>
+      </div>
+      <div class="grid3">
+        <div class="stat"><span>ጊዜ</span><b id="rTime"></b></div>
+        <div class="stat"><span>ትክክለኛነት</span><b id="rAcc"></b></div>
+        <div class="stat"><span>ፍንጮች</span><b id="rHints"></b></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:10px">
+        <button class="btn pri" id="rAgain">እንደገና ተጫወት</button>
+        <button class="btn" data-go="hub">ሁሉም ጨዋታዎች</button>
+      </div>
+      <div class="row" style="align-items:baseline"><b style="font-size:17px">በዚህ ሳምንት</b><span class="mut">ናሙና መረጃ (ሙከራ)</span></div>
+      <div id="rBoard" style="display:flex;flex-direction:column;gap:8px"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function(){
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); try{tg.setHeaderColor('#0C0B09');tg.setBackgroundColor('#0C0B09');}catch(e){} }
+const $ = (id) => document.getElementById(id);
+const fmt = (s) => Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+const shuffle = (a) => { a = a.slice(); for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+const haptic = (t) => { try{ tg && tg.HapticFeedback.notificationOccurred(t); }catch(e){} };
+
+// ---------- admin gate: the server checks Telegram's signed initData + is_admin ----------
+async function gate(){
+  const initData = (tg && tg.initData) || '';
+  if (!initData) { $('gateMsg').textContent = 'ይህን ገጽ ከቴሌግራም ቦት ውስጥ ይክፈቱ።'; return; }
+  try {
+    const r = await fetch('/api/mini-app/games/access', { headers: { 'X-Telegram-Init-Data': initData } });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.success) { $('gate').classList.add('hidden'); $('main').classList.remove('hidden'); show('hub'); }
+    else $('gateMsg').innerHTML = '<b style="font-size:20px;color:#E8C97A">ጨዋታዎች በቅርቡ ይመጣሉ</b><br>ይህ ክፍል አሁን ለአስተዳዳሪዎች ብቻ ነው።';
+  } catch (e) { $('gateMsg').textContent = 'መገናኘት አልተቻለም። እንደገና ይሞክሩ።'; }
+}
+
+// ---------- navigation ----------
+let points = 0, timer = null, lastGame = 'scramble';
+const addPts = (n) => { points = Math.max(0, points + n); document.querySelectorAll('.pts').forEach(e => e.textContent = points.toLocaleString()); };
+function show(name){
+  clearInterval(timer);
+  document.querySelectorAll('section.screen').forEach(s => s.classList.add('hidden'));
+  $('s-' + name).classList.remove('hidden');
+  window.scrollTo(0,0);
+  if (tg && tg.BackButton) { name === 'hub' ? tg.BackButton.hide() : tg.BackButton.show(); }
+  if (name === 'scramble') Scramble.start();
+  if (name === 'memory') Memory.start();
+  if (name === 'verse') Verse.start();
+}
+document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) show(g.dataset.go); });
+if (tg && tg.BackButton) tg.BackButton.onClick(() => show('hub'));
+function startClock(el){ let t = 0; el.textContent = fmt(0); timer = setInterval(() => { t++; el.textContent = fmt(t); }, 1000); return () => t; }
+
+function results(game, correct, total, pts, secs, hints){
+  lastGame = game;
+  const names = { scramble: 'ስሙን አስተካክል', memory: 'የትውስታ ጨዋታ', verse: 'ጥቅሱን አቀናብር' };
+  const acc = total ? Math.round(correct/total*100) : 0;
+  $('rScore').textContent = correct + '/' + total;
+  $('rTitle').textContent = acc >= 80 ? 'በጣም ጥሩ!' : acc >= 50 ? 'ጥሩ ነው!' : 'እንደገና ይሞክሩ';
+  $('rSub').textContent = names[game] + ' · +' + pts + ' ነጥብ';
+  $('rTime').textContent = fmt(secs); $('rAcc').textContent = acc + '%'; $('rHints').textContent = hints;
+  const rows = [['ብርሃን',2480],['ተስፋ',2115],['ሰላም',1960],['እርስዎ',points]].sort((a,b)=>b[1]-a[1]);
+  const medal = ['#C9A84C','#C0C4CC','#C9814A'];
+  $('rBoard').innerHTML = rows.map((r,i) => `<div class="lb${r[0]==='እርስዎ'?' me':''}"><b style="width:22px;color:${medal[i]||'#C9A84C'}">${i+1}</b><span class="av">${r[0][0]}</span><span style="flex:1;font-weight:600">${r[0]}</span><b style="color:#E8C97A">${r[1].toLocaleString()}</b></div>`).join('');
+  show('results');
+}
+$('rAgain').onclick = () => show(lastGame);
+
+// ---------- 1. Fix the name ----------
+const NAMES = [
+  { a: ['ዘ','ኬ','ዎ','ስ'], clue: 'ኢየሱስን ለማየት በሾላ ዛፍ ላይ የወጣ ቀራጭ።', book: 'ሉቃስ' },
+  { a: ['አ','ብ','ር','ሃ','ም'], clue: 'የብዙ ሕዝብ አባት፣ የእግዚአብሔር ወዳጅ ተብሎ የተጠራ።', book: 'ዘፍጥረት' },
+  { a: ['ዮ','ሴ','ፍ'], clue: 'በወንድሞቹ ተሸጦ በግብፅ ላይ ገዥ የሆነ።', book: 'ዘፍጥረት' },
+  { a: ['ኤ','ል','ያ','ስ'], clue: 'በእሳት ሰረገላ ወደ ሰማይ የተወሰደ ነቢይ።', book: '2 ነገሥት' },
+  { a: ['ሳ','ሙ','ኤ','ል'], clue: 'በልጅነቱ በሌሊት እግዚአብሔር በስሙ የጠራው።', book: '1 ሳሙኤል' },
+  { a: ['ጴ','ጥ','ሮ','ስ'], clue: 'በውኃ ላይ ወደ ኢየሱስ የተራመደ ደቀ መዝሙር።', book: 'ማቴዎስ' }
+];
+const Scramble = {
+  start(){ this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = startClock($('scTime')); this.load(); },
+  load(){
+    const q = NAMES[this.i];
+    let order; do { order = shuffle(q.a.map((_,k)=>k)); } while (q.a.length > 1 && order.every((v,k)=>v===k));
+    this.order = order; this.slots = q.a.map(() => null); this.done = false; this.hinted = false;
+    $('scRound').textContent = 'ዙር ' + (this.i+1) + ' ከ' + NAMES.length;
+    $('scBar').style.width = (this.i / NAMES.length * 100) + '%';
+    $('scClue').textContent = q.clue; $('scMeta').textContent = q.a.length + ' ፊደላት · ' + q.book;
+    $('scNext').innerHTML = 'ዝለል »'; this.render();
+  },
+  render(){
+    const q = NAMES[this.i], full = this.slots.every(s => s !== null);
+    const word = this.slots.map(s => s === null ? '' : q.a[s]).join('');
+    const ok = full && word === q.a.join(''), bad = full && !ok;
+    $('scSlots').innerHTML = this.slots.map((s,k) => `<button class="slot${s!==null?' f':''}${ok?' ok':''}${bad?' bad':''}" data-k="${k}">${s===null?'':q.a[s]}</button>`).join('');
+    $('scPool').innerHTML = this.order.map(idx => `<button class="lt${this.slots.includes(idx)?' used':''}" data-i="${idx}">${q.a[idx]}</button>`).join('');
+    const m = $('scMsg');
+    if (ok) { m.className = 'msg ok'; m.textContent = 'ትክክል! +' + (this.hinted ? 15 : 20) + ' ነጥብ'; }
+    else if (bad) { m.className = 'msg bad'; m.textContent = 'አልሆነም። ፊደል ነክተው ይመልሱ።'; }
+    else { m.className = 'msg n'; m.textContent = 'ፊደላቱን በቅደም ተከተል ይንኩ'; }
+    if (ok && !this.done) { this.done = true; this.correct++; const p = this.hinted ? 15 : 20; this.pts += p; addPts(p); haptic('success'); $('scNext').innerHTML = 'ቀጣይ »'; }
+    if (bad) haptic('error');
+  },
+  next(){ this.i++; if (this.i >= NAMES.length) { clearInterval(timer); results('scramble', this.correct, NAMES.length, this.pts, this.elapsed(), this.hints); } else this.load(); }
+};
+$('scPool').onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b || Scramble.done) return; const k = Scramble.slots.indexOf(null); if (k < 0) return; Scramble.slots[k] = +b.dataset.i; Scramble.render(); };
+$('scSlots').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b || Scramble.done) return; Scramble.slots[+b.dataset.k] = null; Scramble.render(); };
+$('scClear').onclick = () => { if (Scramble.done) return; Scramble.slots = Scramble.slots.map(() => null); Scramble.render(); };
+$('scHint').onclick = () => {
+  const S = Scramble; if (S.done) return;
+  const k = S.slots.findIndex((s,idx) => s !== idx); if (k < 0) return;
+  S.slots = S.slots.map((s,idx) => (s === k && idx !== k) ? null : s); S.slots[k] = k;
+  if (!S.hinted) { S.hinted = true; S.hints++; addPts(-5); }
+  S.render();
+};
+$('scNext').onclick = () => Scramble.next();
+
+// ---------- 2. Memory ----------
+const PAIRS = [
+  ['daniel','ዳንኤል','የአንበሶች ጉድጓድ'], ['noah','ኖኅ','መርከብ ሠራ'], ['jonah','ዮናስ','በዓሣ ሆድ ሦስት ቀን'],
+  ['david','ዳዊት','ጎልያድን ድል ነሣ'], ['esther','አስቴር','ሕዝቧን አዳነች'], ['moses','ሙሴ','ባሕሩን ከፈለ']
+];
+const Memory = {
+  start(){
+    this.cards = shuffle(PAIRS.flatMap(p => [{k:p[0],t:p[1],kind:'P'},{k:p[0],t:p[2],kind:'S'}]));
+    this.up = []; this.matched = []; this.moves = 0; this.lock = false; this.elapsed = startClock($('mTime')); this.render();
+  },
+  render(){
+    $('mGrid').innerHTML = this.cards.map((c,i) => {
+      const m = this.matched.includes(c.k), up = m || this.up.includes(i);
+      return `<button class="card${up?' up':''}${m?' m':''}" data-i="${i}" aria-label="${up?c.t:'የተደበቀ ካርድ '+(i+1)}">${up?`<small style="color:${m?'#E8C97A':c.kind==='P'?'#6B5316':'#4A4A4A'}">${c.kind==='P'?'ሰው':'ታሪክ'}</small><b>${c.t}</b>`:'<img src="/static/images/vent%20logo.png" alt="">'}</button>`;
+    }).join('');
+    $('mPairs').textContent = this.matched.length; $('mMoves').textContent = this.moves;
+    const done = this.matched.length === PAIRS.length, m = $('mMsg');
+    m.className = done ? 'msg ok' : 'msg n';
+    m.textContent = done ? 'ሁሉንም ጥንዶች አገኙ! +60 ነጥብ' : 'እያንዳንዱን ሰው ከሚታወቅበት ታሪክ ጋር ያጣምሩ';
+  },
+  tap(i){
+    const c = this.cards[i];
+    if (this.lock || this.matched.includes(c.k) || this.up.includes(i)) return;
+    this.up.push(i); this.render();
+    if (this.up.length < 2) return;
+    this.moves++; this.lock = true;
+    const [a,b] = this.up.map(x => this.cards[x]);
+    if (a.k === b.k) {
+      setTimeout(() => { this.matched.push(a.k); this.up = []; this.lock = false; haptic('success'); this.render();
+        if (this.matched.length === PAIRS.length) { clearInterval(timer); addPts(60); const secs = this.elapsed(), mv = this.moves;
+          setTimeout(() => results('memory', PAIRS.length, mv, 60, secs, 0), 900); } }, 400);
+    } else setTimeout(() => { this.up = []; this.lock = false; this.render(); }, 900);
+  }
+};
+$('mGrid').onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) Memory.tap(+b.dataset.i); };
+
+// ---------- 3. Verse puzzle ----------
+const VERSES = [
+  { ref: 'መዝሙር 23፥1', w: ['እግዚአብሔር','እረኛዬ','ነው፤','የሚያሳጣኝም','የለም።'] },
+  { ref: 'ዕብራውያን 13፥8', w: ['ኢየሱስ','ክርስቶስ','ትናንትና','ዛሬ','እስከ','ለዘላለም','ያው','ነው።'] },
+  { ref: 'ፊልጵስዩስ 4፥13', w: ['ኃይልን','በሚሰጠኝ','በክርስቶስ','ሁሉን','እችላለሁ።'] }
+];
+const Verse = {
+  start(){ this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = (() => { const s = Date.now(); return () => Math.round((Date.now()-s)/1000); })(); this.load(); },
+  load(){
+    const v = VERSES[this.i]; this.placed = []; this.done = false; this.tries = 0;
+    let o; do { o = shuffle(v.w.map((_,k)=>k)); } while (o.every((x,k)=>x===k)); this.order = o;
+    $('vRef').textContent = v.ref; $('vRound').textContent = 'ጥቅስ ' + (this.i+1) + ' ከ' + VERSES.length;
+    $('vBar').style.width = (this.i / VERSES.length * 100) + '%'; $('vCheck').textContent = 'ጥቅሱን አረጋግጥ'; this.render('n','ቃላቱን በቅደም ተከተል ይንኩ');
+  },
+  render(cls, text){
+    const v = VERSES[this.i];
+    $('vBoard').innerHTML = this.placed.map((k,p) => `<button class="word ${this.done?'ok':'in'}" data-p="${p}">${v.w[k]}</button>`).join('') +
+      v.w.slice(this.placed.length).map(() => '<span style="width:64px;height:46px;border-radius:12px;border:1.5px dashed rgba(201,168,76,.5)"></span>').join('');
+    $('vPool').innerHTML = this.order.filter(k => !this.placed.includes(k)).map(k => `<button class="word" data-k="${k}">${v.w[k]}</button>`).join('');
+    if (cls) { $('vMsg').className = 'msg ' + cls; $('vMsg').textContent = text; }
+  },
+  check(){
+    if (this.done) { this.i++; if (this.i >= VERSES.length) results('verse', this.correct, VERSES.length, this.pts, this.elapsed(), this.hints); else this.load(); return; }
+    const v = VERSES[this.i];
+    if (this.placed.length < v.w.length) return this.render('bad', 'መጀመሪያ ሁሉንም ቃላት ያስቀምጡ።');
+    if (this.placed.every((k,p) => k === p)) {
+      this.done = true; const p = this.tries === 0 ? 40 : 25; this.correct++; this.pts += p; addPts(p); haptic('success');
+      $('vCheck').textContent = this.i + 1 < VERSES.length ? 'ቀጣይ ጥቅስ »' : 'ውጤት ይመልከቱ';
+      this.render('ok', 'ትክክል! +' + p + ' ነጥብ');
+    } else { this.tries++; haptic('error'); this.render('bad', 'ቅደም ተከተሉ ትክክል አይደለም። ቃል ነክተው ይመልሱ።'); }
+  }
+};
+$('vPool').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b || Verse.done) return; Verse.placed.push(+b.dataset.k); Verse.render('n','ቃላቱን በቅደም ተከተል ይንኩ'); };
+$('vBoard').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b || Verse.done) return; Verse.placed.splice(+b.dataset.p); Verse.render('n','ቃላቱን በቅደም ተከተል ይንኩ'); };
+$('vUndo').onclick = () => { if (Verse.done) return; Verse.placed.pop(); Verse.render('n','ቃላቱን በቅደም ተከተል ይንኩ'); };
+$('vHint').onclick = () => {
+  if (Verse.done) return;
+  let p = 0; while (p < Verse.placed.length && Verse.placed[p] === p) p++;
+  Verse.placed = Verse.placed.slice(0, p); Verse.placed.push(p); Verse.hints++;
+  Verse.render('n', 'ፍንጭ፡ ቀጣዩ ቃል ተቀምጧል');
+};
+$('vCheck').onclick = () => Verse.check();
+
+gate();
+})();
+</script>
+</body>
+</html>
