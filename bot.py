@@ -14034,6 +14034,23 @@ async def set_bot_commands(app):
         logger.warning(f"Could not set menu button: {e}")
 
 
+async def games_preview_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/games — admin-only preview of the Amharic Bible games before they go live.
+    Non-admins get a short 'coming soon' note; the page itself re-checks admin on the server."""
+    user_id = str(update.effective_user.id)
+    if not await _is_admin_user(user_id):
+        await update.message.reply_text("🎮 ጨዋታዎች በቅርቡ ይመጣሉ!")
+        return
+    render_url = os.getenv('RENDER_URL', 'https://your-render-url.onrender.com')
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🎮 Open Games (admin preview)", web_app=WebAppInfo(url=f"{render_url}/games"))]
+    ])
+    await update.message.reply_text(
+        "Admin preview of Christian Vent Games.\nOnly admins can open it; scores are not saved.",
+        reply_markup=keyboard
+    )
+
+
 async def mini_app_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Send the mini app link with authentication token — opens natively inside Telegram"""
     user_id = str(update.effective_user.id)
@@ -14722,6 +14739,7 @@ def main():
     app.add_handler(CommandHandler("menu", menu))
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("webapp", mini_app_command))
+    app.add_handler(CommandHandler("games", games_preview_command))
     app.add_handler(CommandHandler("leaderboard", show_leaderboard))
     app.add_handler(CommandHandler("settings", show_settings))
     app.add_handler(CommandHandler("admin", admin_panel))
@@ -23094,6 +23112,24 @@ def _verified_user(require_admin=False):
     if require_admin and not _require_admin(uid):   # fresh DB read, not the cache: this gates admin actions
         return None, (jsonify({'success': False, 'error': 'Unauthorized'}), 403)
     return uid, None
+
+
+# ---------- games: admin-only preview ----------
+# The page is static, but it shows nothing until this check passes: Telegram-signed initData
+# must belong to a user with is_admin = TRUE (fresh DB read). To launch for everyone later,
+# change require_admin=True to False here.
+
+@flask_app.route('/games')
+def games_page():
+    return send_from_directory(flask_app.static_folder, 'games.html')
+
+
+@flask_app.route('/api/mini-app/games/access', methods=['GET'])
+def mini_app_games_access():
+    uid, err = _verified_user(require_admin=True)
+    if err:
+        return err
+    return jsonify({'success': True, 'admin': True})
 
 
 def _mod_plain(msg):
