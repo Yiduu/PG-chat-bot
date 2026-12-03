@@ -12,14 +12,18 @@
   --sky1:#2E7BFF;--sky2:#1846D6;--sky3:#0E2A9E;--ink:#12207A;
   --gold:#FFC93C;--gold2:#FF9F1C;--green:#3FD94A;--green2:#18A52A;--pink:#FF5FA2;--pink2:#D9257A;
   --blue:#4FB3FF;--blue2:#1F6FE0;--white:#fff;
+  --brand:#C9A84C;--brand2:#E8C97A;--brandDark:#0C0B09;
+  --safe-top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));
+  --safe-bot:var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
   --font:'Lilita One','Noto Sans Ethiopic',system-ui,sans-serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
 html,body{margin:0;min-height:100%;background:var(--sky3);color:#fff;font-family:var(--font);font-weight:800;overflow-x:hidden}
-body{background:radial-gradient(120% 70% at 50% 0%,#4C9BFF 0%,var(--sky2) 45%,var(--sky3) 100%) fixed}
+body{background:radial-gradient(120% 70% at 50% 0%,#4C9BFF 0%,var(--sky2) 42%,var(--sky3) 78%,#141A4A 100%) fixed}
+html,body{height:100%;overscroll-behavior:none}
 button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 .hidden{display:none!important}
-.app{position:relative;max-width:480px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+.app{position:relative;max-width:480px;margin:0 auto;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 
 /* text with chunky outline, like the reference */
 .toon{color:#fff;text-shadow:0 2px 0 var(--ink),0 -1px 0 var(--ink),2px 0 0 var(--ink),-2px 0 0 var(--ink),0 4px 0 rgba(0,0,40,.35)}
@@ -45,21 +49,24 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 .purple{--t1:#C49BFF;--t2:#7B4DF0;--t3:#4A25A8}
 
 /* top resource bar */
-.topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:10px 12px;background:linear-gradient(180deg,rgba(14,42,158,.9),rgba(14,42,158,0))}
-.avatar{width:48px;height:48px;border-radius:16px;border:3px solid #fff;background:linear-gradient(180deg,#9EE1FF,#3D8BF5);box-shadow:0 4px 0 #1450B8;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
-.res{position:relative;flex:1;height:30px;border-radius:15px;background:linear-gradient(180deg,#fff,#E6ECFF);color:var(--ink);font-size:14px;display:flex;align-items:center;justify-content:flex-end;padding:0 10px 0 26px;box-shadow:inset 0 -3px 0 rgba(18,32,122,.15),0 3px 0 rgba(0,0,60,.3)}
+.topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:calc(10px + var(--safe-top)) 12px 12px;background:linear-gradient(180deg,var(--brandDark) 0%,rgba(12,11,9,.92) 70%,rgba(12,11,9,.75));border-bottom:2.5px solid var(--brand);box-shadow:0 6px 16px rgba(0,0,30,.35)}
+.brandrow{display:flex;align-items:center;gap:8px;justify-content:center;margin-top:2px}
+.brandrow img{width:30px;height:30px}
+.brandrow b{font-size:16px;color:var(--brand2);letter-spacing:.4px;text-shadow:0 2px 0 rgba(0,0,0,.5)}
+.avatar{width:48px;height:48px;border-radius:16px;border:3px solid var(--brand);background:radial-gradient(circle at 40% 35%,#2A2618,var(--brandDark));box-shadow:0 4px 0 #7A5E1C;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
+.res{position:relative;flex:1;font-family:inherit;border:0;height:30px;border-radius:15px;background:linear-gradient(180deg,#fff,#E6ECFF);color:var(--ink);font-size:14px;display:flex;align-items:center;justify-content:flex-end;padding:0 10px 0 26px;box-shadow:inset 0 -3px 0 rgba(18,32,122,.15),0 3px 0 rgba(0,0,60,.3)}
 .res .ri{position:absolute;left:-10px;top:50%;transform:translateY(-50%);width:32px;height:32px;filter:drop-shadow(0 2px 0 rgba(0,0,60,.35))}
 .res .plus{position:absolute;left:10px;bottom:-6px;width:16px;height:16px;border-radius:8px;background:var(--green);border:2px solid #fff;color:#fff;font-size:12px;line-height:11px;text-align:center}
 .bump{animation:bump .45s}
 @keyframes bump{30%{transform:scale(1.25)}60%{transform:scale(.95)}}
 
-.screen{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;gap:14px;padding:6px 14px 110px;animation:enter .35s cubic-bezier(.2,1.4,.4,1)}
+.screen{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;gap:14px;padding:6px 14px calc(110px + var(--safe-bot));animation:enter .35s cubic-bezier(.2,1.4,.4,1)}
 @keyframes enter{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
 .admin{align-self:center;font-size:11px;letter-spacing:.5px;padding:4px 12px;border-radius:12px;background:rgba(255,201,60,.18);border:1.5px solid rgba(255,201,60,.6);color:#FFE38A}
 
 /* side badges */
 .side{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;justify-content:space-between;align-items:flex-start}
-.badge{width:62px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.badge{font-family:inherit;width:62px;display:flex;flex-direction:column;align-items:center;gap:2px}
 .badge .bc{width:58px;height:58px;border-radius:29px;border:3px solid #fff;background:radial-gradient(circle at 35% 30%,#FFB8DA,#FF5FA2);box-shadow:0 4px 0 #9E1252,0 8px 12px rgba(0,0,60,.35);display:flex;align-items:center;justify-content:center;animation:bob 2.6s ease-in-out infinite}
 .badge .bc.b{background:radial-gradient(circle at 35% 30%,#B9E6FF,#3D8BF5);box-shadow:0 4px 0 #1450B8,0 8px 12px rgba(0,0,60,.35);animation-delay:-1.3s}
 .badge .bl{position:relative;z-index:1;margin-top:-12px;padding:1px 9px;border-radius:9px;background:#fff;color:var(--ink);font-size:12px;box-shadow:0 2px 0 rgba(0,0,60,.3)}
@@ -84,7 +91,7 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 /* big hex level button */
 .hexbtn{position:absolute;bottom:0;left:50%;transform:translateX(-50%);z-index:4;width:150px;height:132px;display:flex;flex-direction:column;align-items:center;justify-content:center;
   clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:linear-gradient(180deg,#9EE7FF 0%,#3AA0FF 50%,#1D63E0 100%);animation:pulse 1.8s ease-in-out infinite}
-.hexbtn-wrap{position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);width:162px;height:142px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:#fff;z-index:3;filter:drop-shadow(0 6px 0 #1450B8)}
+.hexbtn-wrap{background:linear-gradient(180deg,var(--brand2),var(--brand))!important;position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);width:162px;height:142px;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:#fff;z-index:3;filter:drop-shadow(0 6px 0 #7A5E1C)}
 .hexbtn b{font-size:52px;line-height:1}.hexbtn small{font-size:14px;margin-top:2px}
 @keyframes pulse{50%{transform:translateX(-50%) scale(1.05)}}
 
@@ -104,11 +111,12 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 .tile .hot{position:absolute;top:-10px;left:50%;transform:translateX(-50%);padding:1px 8px;border-radius:9px;background:var(--pink);border:2px solid #fff;font-size:11px;white-space:nowrap}
 
 /* bottom tab bar */
-.tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;z-index:6;width:min(480px,100%);height:84px;padding:0 10px 10px;display:grid;grid-template-columns:1fr 1.2fr 1fr;align-items:end;gap:6px;
-  background:linear-gradient(180deg,#5BA8FF,#2A5FE0);border-top:3px solid #fff;border-radius:26px 26px 0 0;box-shadow:0 -6px 18px rgba(0,0,60,.35)}
+.tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;z-index:6;width:min(480px,100%);height:calc(84px + var(--safe-bot));padding:0 10px calc(10px + var(--safe-bot));display:grid;grid-template-columns:1fr 1.2fr 1fr;align-items:end;gap:6px;
+  background:linear-gradient(180deg,#5BA8FF,#2A5FE0);border-top:3px solid var(--brand);border-radius:26px 26px 0 0;box-shadow:0 -6px 18px rgba(0,0,60,.35)}
 .tab{height:62px;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;opacity:.75}
 .tab .te{font-size:26px;transition:transform .2s}
-.tab.on{opacity:1;height:84px;margin-top:-22px;background:linear-gradient(180deg,#8FD3FF,#3D8BF5);border:3px solid #fff;box-shadow:0 4px 0 #1450B8}
+.tab.on{opacity:1;height:84px;margin-top:-22px;background:linear-gradient(180deg,#2A2618,var(--brandDark));border:3px solid var(--brand);box-shadow:0 4px 0 #7A5E1C}
+.tab.on .toon-sm{color:var(--brand2)}
 .tab.on .te{transform:scale(1.25) translateY(-4px)}
 
 /* in-game header */
@@ -179,6 +187,19 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 .logo small{display:block;font-size:22px;color:#FFE066}
 
 /* confetti */
+.tile.dis{cursor:pointer}
+.sheet-bg{position:fixed;inset:0;z-index:40;background:rgba(0,0,30,.55);display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
+.sheet{width:min(480px,100%);border-radius:28px 28px 0 0;padding:22px 18px calc(22px + var(--safe-bot));background:linear-gradient(180deg,#2E7BFF,#1846D6);border-top:3px solid var(--brand);box-shadow:0 -10px 30px rgba(0,0,40,.5);display:flex;flex-direction:column;gap:14px;animation:up .35s cubic-bezier(.2,1.3,.4,1);text-align:center}
+.sheet h3{margin:0;font-size:26px;font-family:'Noto Sans Ethiopic',var(--font);font-weight:900}
+.sheet p{margin:0;font-size:15px;line-height:1.6;color:#E6ECFF;font-family:'Noto Sans Ethiopic';font-weight:700}
+.sheet .big{font-size:56px;animation:pop .5s}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.day{border-radius:12px;padding:6px 0;background:linear-gradient(180deg,#fff,#E6ECFF);color:var(--ink);font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:0 3px 0 rgba(0,0,60,.3)}
+.day.done{background:linear-gradient(180deg,#B6FF9E,#3FD94A);color:#0B4A12}
+.day.today{background:linear-gradient(180deg,var(--brand2),var(--brand));color:#3A2A00;outline:3px solid #fff}
+@keyframes up{from{transform:translateY(100%)}}
+@keyframes fade{from{opacity:0}}
+.toast{position:fixed;left:50%;top:calc(90px + var(--safe-top));transform:translateX(-50%);z-index:60;padding:10px 18px;border-radius:18px;background:var(--brandDark);border:2px solid var(--brand);color:var(--brand2);font-family:'Noto Sans Ethiopic';font-weight:800;font-size:14px;box-shadow:0 6px 16px rgba(0,0,0,.4);animation:pop .3s;white-space:nowrap}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:50}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -211,26 +232,28 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 
 <div class="app">
   <div id="gate" class="center">
-    <div class="logo toon">ጨዋታዎች<small class="toon">Christian Vent</small></div>
+    <img src="/static/images/vent-mark.png" alt="Christian Vent" width="96" height="96" style="filter:drop-shadow(0 6px 0 rgba(0,0,0,.35))">
+    <div class="logo toon">ጨዋታዎች<small style="color:var(--brand2);text-shadow:0 2px 0 #000">Christian Vent</small></div>
     <svg width="130" height="143" class="mascot" style="position:static"><use href="#lamb"/></svg>
     <div id="gateMsg" class="toon-sm ethi" style="font-size:16px">በመፈተሽ ላይ…</div>
   </div>
 
   <div id="main" class="hidden" style="display:flex;flex-direction:column;flex:1">
     <div class="topbar">
-      <div class="avatar"><svg width="44" height="48" viewBox="20 20 160 130"><use href="#lamb"/></svg></div>
-      <div class="res"><span class="ri">💎</span><span class="plus">+</span>256</div>
-      <div class="res"><span class="ri">❤️</span><span class="plus">+</span>FULL</div>
-      <div class="res" id="starRes"><span class="ri">⭐</span><span class="pts">0</span></div>
+      <button class="avatar" data-act="profile" aria-label="መገለጫ"><img src="/static/images/vent-mark.png" alt="" width="38" height="38"></button>
+      <button class="res" data-act="gems" aria-label="ዕንቁዎች"><span class="ri">💎</span><span class="plus">+</span><span id="gems">50</span></button>
+      <button class="res" data-act="hearts" aria-label="ሕይወት"><span class="ri">❤️</span><span class="plus">+</span><span id="hearts">5</span></button>
+      <button class="res" id="starRes" data-act="stars" aria-label="ነጥቦች"><span class="ri">⭐</span><span class="pts">0</span></button>
     </div>
 
     <!-- HUB -->
     <section id="s-hub" class="screen">
+      <div class="brandrow"><img src="/static/images/vent-mark.png" alt=""><b>CHRISTIAN VENT · GAMES</b></div>
       <span class="admin">ADMIN PREVIEW · ነጥቦች አይቀመጡም</span>
       <div class="stage" id="stage">
       <div class="side">
-        <div class="badge"><div class="bc">🎁</div><span class="bl">ስጦታ</span></div>
-        <div class="badge"><div class="bc b">📅</div><span class="bl">2/7</span></div>
+        <button class="badge" data-act="gift"><span class="bc">🎁</span><span class="bl" id="giftLbl">ስጦታ</span></button>
+        <button class="badge" data-act="streak"><span class="bc b">📅</span><span class="bl" id="streakLbl">1/7</span></button>
       </div>
         <div class="bubble" id="bubble">ሰላም! ዛሬ እንጫወት? 🙌</div>
         <svg class="mascot" id="mascot" viewBox="0 0 200 220"><use href="#lamb"/></svg>
@@ -247,9 +270,9 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
         <button class="tile" data-go="scramble"><span class="hot">ተወዳጅ</span><span class="ti" style="--a:#FFE38A;--b:#FF9F1C">🔤</span><span class="tn toon-sm">ስሙን አስተካክል</span></button>
         <button class="tile" data-go="verse"><span class="ti" style="--a:#FFB8DA;--b:#E8307F">📖</span><span class="tn toon-sm">ጥቅሱን አቀናብር</span></button>
         <button class="tile" data-go="memory"><span class="ti" style="--a:#D6C2FF;--b:#7B4DF0">🃏</span><span class="tn toon-sm">የትውስታ ጨዋታ</span></button>
-        <div class="tile dis"><span class="lock">🔒</span><span class="ti" style="--a:#B9E6FF;--b:#2C86F0">❓</span><span class="tn toon-sm">እኔ ማን ነኝ?</span></div>
-        <div class="tile dis"><span class="lock">🔒</span><span class="ti" style="--a:#C8FFB8;--b:#22B92F">🔍</span><span class="tn toon-sm">ቃል ፍለጋ</span></div>
-        <div class="tile dis"><span class="lock">🔒</span><span class="ti" style="--a:#FFE0B8;--b:#FF7A1C">✏️</span><span class="tn toon-sm">ጥቅሱን ሙላ</span></div>
+        <button class="tile dis" data-act="soon"><span class="lock">🔒</span><span class="ti" style="--a:#B9E6FF;--b:#2C86F0">❓</span><span class="tn toon-sm">እኔ ማን ነኝ?</span></button>
+        <button class="tile dis" data-act="soon"><span class="lock">🔒</span><span class="ti" style="--a:#C8FFB8;--b:#22B92F">🔍</span><span class="tn toon-sm">ቃል ፍለጋ</span></button>
+        <button class="tile dis" data-act="soon"><span class="lock">🔒</span><span class="ti" style="--a:#FFE0B8;--b:#FF7A1C">✏️</span><span class="tn toon-sm">ጥቅሱን ሙላ</span></button>
       </div>
     </section>
 
@@ -263,7 +286,7 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
       <div id="scPool" class="letters" style="padding:4px 0"></div>
       <div class="actions">
         <button class="g3d blue" id="scClear">↺ እንደገና</button>
-        <button class="g3d purple" id="scHint">💡 -5</button>
+        <button class="g3d purple" id="scHint">💡 5💎</button>
         <button class="g3d green" id="scNext">ዝለል »</button>
       </div>
     </section>
@@ -290,14 +313,14 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
       <div id="vPool" class="board" style="min-height:0;justify-content:center"></div>
       <div class="actions" style="grid-template-columns:1fr 1fr 1.4fr">
         <button class="g3d blue" id="vUndo">↶ ተመለስ</button>
-        <button class="g3d purple" id="vHint">💡 ፍንጭ</button>
+        <button class="g3d purple" id="vHint">💡 5💎</button>
         <button class="g3d green" id="vCheck">አረጋግጥ</button>
       </div>
     </section>
 
     <!-- RESULTS -->
     <section id="s-results" class="screen hidden">
-      <div class="burst"><svg width="150" height="165" viewBox="0 0 200 220"><use href="#lamb"/></svg></div>
+      <div class="burst"><svg width="150" height="165" viewBox="0 0 200 220"><use href="#lamb"/></svg><img src="/static/images/vent-mark.png" alt="" width="54" height="54" style="position:absolute;right:6px;bottom:6px;filter:drop-shadow(0 3px 0 rgba(0,0,0,.4))"></div>
       <div class="stars" id="rStars"></div>
       <div style="text-align:center"><div id="rTitle" class="toon" style="font-size:34px;font-family:'Noto Sans Ethiopic';font-weight:900"></div>
         <div class="toon-sm ethi" style="font-size:15px"><span id="rScore"></span> · <span id="rSub"></span></div></div>
@@ -317,7 +340,7 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
     <nav class="tabbar" aria-label="Main">
       <button class="tab" data-go="results-tab"><span class="te">🏆</span><span class="toon-sm ethi">አሸናፊዎች</span></button>
       <button class="tab on" data-go="hub"><span class="te">🎮</span><span class="toon-sm ethi">ጨዋታ</span></button>
-      <button class="tab" data-go="locked"><span class="te">🔒</span><span class="toon-sm ethi">በቅርቡ</span></button>
+      <button class="tab" data-act="soon"><span class="te">🔒</span><span class="toon-sm ethi">በቅርቡ</span></button>
     </nav>
   </div>
 </div>
@@ -325,7 +348,14 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 <script>
 (function(){
 const tg = window.Telegram && window.Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); try{tg.setHeaderColor('#1846D6');tg.setBackgroundColor('#0E2A9E');}catch(e){} }
+if (tg) {
+  tg.ready(); tg.expand();
+  try { tg.setHeaderColor('#0C0B09'); tg.setBackgroundColor('#0C0B09'); tg.setBottomBarColor && tg.setBottomBarColor('#0C0B09'); } catch(e){}
+  // Full screen (Telegram Bot API 8.0+); older clients just stay expanded.
+  try { if (tg.isVersionAtLeast && tg.isVersionAtLeast('8.0') && tg.requestFullscreen && !tg.isFullscreen) tg.requestFullscreen(); } catch(e){}
+  try { tg.isVersionAtLeast && tg.isVersionAtLeast('7.7') && tg.disableVerticalSwipes(); } catch(e){}
+  try { tg.enableClosingConfirmation && tg.isVersionAtLeast('6.2') && tg.enableClosingConfirmation(); } catch(e){}
+}
 const $ = (id) => document.getElementById(id);
 const fmt = (s) => Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
 const shuffle = (a) => { a = a.slice(); for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
@@ -359,6 +389,51 @@ function confetti(){
     if (++f<150) requestAnimationFrame(tick); else x.clearRect(0,0,c.width,c.height); })();
 }
 
+// ---------- top bar, badges and locked items ----------
+let gems = 50, hearts = 5, played = 0, solvedTotal = 0;
+const today = new Date().toISOString().slice(0,10);
+const store = { get(k){ try { return JSON.parse(localStorage.getItem('cvg_'+k)); } catch(e){ return null; } },
+                set(k,v){ try { localStorage.setItem('cvg_'+k, JSON.stringify(v)); } catch(e){} } };
+let streak = store.get('streak') || { days: 0, last: null };
+function refreshBar(){ $('gems').textContent = gems; $('hearts').textContent = hearts >= 5 ? 'FULL' : hearts + '/5';
+  $('streakLbl').textContent = Math.min(streak.days,7) + '/7'; $('giftLbl').textContent = store.get('gift') === today ? '✓' : 'ስጦታ'; }
+function toast(t){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 1800); }
+function sheet(html){
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet" role="dialog">${html}<button class="g3d blue ethi" data-close style="font-size:18px">ዝጋ</button></div>`;
+  bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
+  document.body.appendChild(bg); return bg;
+}
+const ACTIONS = {
+  soon(){ toast('🔒 ይህ ጨዋታ በቅርቡ ይመጣል!'); say('ተጨማሪ ጨዋታዎች በቅርቡ! 🔒'); },
+  stars(){ show('results-tab'); },
+  profile(){ sheet(`<img src="/static/images/vent-mark.png" alt="" width="80" height="80" style="margin:0 auto">
+    <h3 class="toon">የእኔ ጨዋታ</h3>
+    <div class="grid3"><div class="stat"><span>ነጥብ</span><b>${points}</b></div><div class="stat"><span>የተጫወቱት</span><b>${played}</b></div><div class="stat"><span>ተከታታይ ቀን</span><b>${streak.days}</b></div></div>
+    <p>የአስተዳዳሪ ቅድመ እይታ፡ ውጤቶች በዚህ ስልክ ላይ ብቻ ናቸው።</p>`); },
+  gems(){ const s = sheet(`<div class="big">💎</div><h3 class="toon">ዕንቁዎች፡ ${gems}</h3><p>ዕንቁዎች ፍንጭ ለመግዛት ይጠቅማሉ። ፍንጭ ሲጠቀሙ 5 ዕንቁ ይቀንሳል።</p>
+      <button class="g3d green ethi" id="freeGems" style="font-size:18px">+20 ነፃ ዕንቁ ውሰድ</button>`);
+    s.querySelector('#freeGems').onclick = () => { gems += 20; refreshBar(); bumpEl('gems'); s.remove(); confetti(); toast('💎 +20 ዕንቁ'); }; },
+  hearts(){ const s = sheet(`<div class="big">❤️</div><h3 class="toon">ሕይወት፡ ${hearts}/5</h3><p>እያንዳንዱ ጨዋታ 1 ሕይወት ይወስዳል። ሕይወት ሲያልቅ በ10 ዕንቁ ይሙሉ።</p>
+      <button class="g3d pink ethi" id="refill" style="font-size:18px" ${hearts>=5?'disabled':''}>ሙላ · 10 💎</button>`);
+    s.querySelector('#refill').onclick = () => { if (gems < 10) return toast('በቂ ዕንቁ የለም'); gems -= 10; hearts = 5; refreshBar(); s.remove(); toast('❤️ ሕይወት ሞልቷል!'); }; },
+  gift(){ if (store.get('gift') === today) { sheet('<div class="big">🎁</div><h3 class="toon">ዛሬ ተወስዷል</h3><p>ነገ ተመልሰው ሌላ ስጦታ ይውሰዱ!</p>'); return; }
+    const s = sheet('<div class="big">🎁</div><h3 class="toon">የዕለቱ ስጦታ</h3><p>ዛሬ ስለመጡ እናመሰግናለን! "ጌታ ይባርክህ፥ ይጠብቅህም።" — ዘኍልቍ 6፥24</p><button class="g3d gold ethi" id="claimGift" style="font-size:18px">+25 ⭐ እና +10 💎 ውሰድ</button>');
+    s.querySelector('#claimGift').onclick = () => { store.set('gift', today); addPts(25); gems += 10; refreshBar(); s.remove(); confetti(); say('ስጦታ ተቀብለሃል! 🎁'); }; },
+  streak(){ const canClaim = streak.last !== today;
+    const shown = canClaim ? streak.days : streak.days - 1;
+    const days = [1,2,3,4,5,6,7].map(d => `<div class="day ${d<=shown?'done':''} ${d===shown+1&&canClaim?'today':''}"><span>ቀን ${d}</span><b>${d===7?'💎':'⭐'}</b><span>${d===7?'+30':'+'+d*10}</span></div>`).join('');
+    const s = sheet(`<h3 class="toon">📅 የ7 ቀን ሽልማት</h3><div class="days">${days}</div><p>በየቀኑ ይግቡ፣ ሽልማቱ ያድጋል።</p>
+      <button class="g3d green ethi" id="claimDay" style="font-size:18px" ${canClaim?'':'disabled'}>${canClaim?'የዛሬውን ውሰድ':'ነገ ይመለሱ'}</button>`);
+    s.querySelector('#claimDay').onclick = () => { if (!canClaim) return;
+      const yest = new Date(Date.now()-864e5).toISOString().slice(0,10);
+      streak = { days: (streak.last === yest ? streak.days : 0) % 7 + 1, last: today }; store.set('streak', streak);
+      if (streak.days === 7) gems += 30; else addPts(streak.days*10); refreshBar(); s.remove(); confetti(); }; }
+};
+function bumpEl(id){ const e = $(id).parentElement; e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
+document.addEventListener('click', (e) => { const a = e.target.closest('[data-act]'); if (a && ACTIONS[a.dataset.act]) ACTIONS[a.dataset.act](); });
+refreshBar();
+
 // ---------- admin gate: the server checks Telegram's signed initData + is_admin ----------
 async function gate(){
   const initData = (tg && tg.initData) || '';
@@ -385,6 +460,10 @@ function show(name){
   document.querySelector('.tabbar').classList.toggle('hidden', !['hub','results'].includes(name));
   window.scrollTo(0,0);
   if (tg && tg.BackButton) { name === 'hub' ? tg.BackButton.hide() : tg.BackButton.show(); }
+  if (['scramble','memory','verse'].includes(name)) {
+    if (hearts <= 0) { ACTIONS.hearts(); return show('hub'); }
+    hearts--; played++; refreshBar();
+  }
   if (name === 'scramble') Scramble.start();
   if (name === 'memory') Memory.start();
   if (name === 'verse') Verse.start();
@@ -453,7 +532,7 @@ $('scHint').onclick = () => {
   const S = Scramble; if (S.done) return;
   const k = S.slots.findIndex((s,idx) => s !== idx); if (k < 0) return;
   S.slots = S.slots.map((s,idx) => (s === k && idx !== k) ? null : s); S.slots[k] = k;
-  if (!S.hinted) { S.hinted = true; S.hints++; addPts(-5); }
+  if (!S.hinted) { if (gems < 5) { toast('በቂ ዕንቁ የለም · 💎 ን ይንኩ'); return; } gems -= 5; refreshBar(); S.hinted = true; S.hints++; }
   S.render();
 };
 $('scNext').onclick = () => Scramble.next();
@@ -471,7 +550,7 @@ const Memory = {
   render(){
     $('mGrid').innerHTML = this.cards.map((c,i) => {
       const m = this.matched.includes(c.k), up = m || this.up.includes(i);
-      return `<button class="card${up?' up':''}${m?' m':''}" data-i="${i}" aria-label="${up?c.t:'የተደበቀ ካርድ '+(i+1)}">${up?`<small style="color:${m?'#E8C97A':c.kind==='P'?'#6B5316':'#4A4A4A'}">${c.kind==='P'?'ሰው':'ታሪክ'}</small><b>${c.t}</b>`:'<img src="/static/images/vent%20logo.png" alt="">'}</button>`;
+      return `<button class="card${up?' up':''}${m?' m':''}" data-i="${i}" aria-label="${up?c.t:'የተደበቀ ካርድ '+(i+1)}">${up?`<small style="color:${m?'#E8C97A':c.kind==='P'?'#6B5316':'#4A4A4A'}">${c.kind==='P'?'ሰው':'ታሪክ'}</small><b>${c.t}</b>`:'<img src="/static/images/vent-mark.png" alt="">'}</button>`;
     }).join('');
     $('mPairs').textContent = this.matched.length; $('mMoves').textContent = this.moves;
     const done = this.matched.length === PAIRS.length, m = $('mMsg');
@@ -532,6 +611,7 @@ $('vUndo').onclick = () => { if (Verse.done) return; Verse.placed.pop(); Verse.r
 $('vHint').onclick = () => {
   if (Verse.done) return;
   let p = 0; while (p < Verse.placed.length && Verse.placed[p] === p) p++;
+  if (gems < 5) { toast('በቂ ዕንቁ የለም · 💎 ን ይንኩ'); return; } gems -= 5; refreshBar();
   Verse.placed = Verse.placed.slice(0, p); Verse.placed.push(p); Verse.hints++;
   Verse.render('n', 'ፍንጭ፡ ቀጣዩ ቃል ተቀምጧል');
 };
