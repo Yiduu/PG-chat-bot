@@ -49,11 +49,11 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 .purple{--t1:#C49BFF;--t2:#7B4DF0;--t3:#4A25A8}
 
 /* top resource bar */
-.topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:calc(10px + var(--safe-top)) 12px 12px;background:linear-gradient(180deg,var(--brandDark) 0%,rgba(12,11,9,.92) 70%,rgba(12,11,9,.75));border-bottom:2.5px solid var(--brand);box-shadow:0 6px 16px rgba(0,0,30,.35)}
+.topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:calc(10px + var(--safe-top)) 12px 12px;background:linear-gradient(180deg,#5FB0FF 0%,#2C7BF2 55%,#1D5FDB 100%);border-bottom:3px solid var(--brand);border-radius:0 0 26px 26px;box-shadow:inset 0 -3px 0 rgba(255,255,255,.25),0 6px 0 rgba(122,94,28,.55),0 10px 18px rgba(0,0,40,.35)}
 .brandrow{display:flex;align-items:center;gap:8px;justify-content:center;margin-top:2px}
 .brandrow img{width:30px;height:30px}
-.brandrow b{font-size:16px;color:var(--brand2);letter-spacing:.4px;text-shadow:0 2px 0 rgba(0,0,0,.5)}
-.avatar{width:48px;height:48px;border-radius:16px;border:3px solid var(--brand);background:radial-gradient(circle at 40% 35%,#2A2618,var(--brandDark));box-shadow:0 4px 0 #7A5E1C;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
+.brandrow b{font-size:16px;color:#FFE38A;letter-spacing:.4px;text-shadow:0 2px 0 var(--ink)}
+.avatar{width:48px;height:48px;border-radius:16px;border:3px solid #fff;background:radial-gradient(circle at 40% 30%,#FFFDF4,#F3E3B4);box-shadow:0 0 0 2px var(--brand),0 4px 0 #7A5E1C;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
 .res{position:relative;flex:1;font-family:inherit;border:0;height:30px;border-radius:15px;background:linear-gradient(180deg,#fff,#E6ECFF);color:var(--ink);font-size:14px;display:flex;align-items:center;justify-content:flex-end;padding:0 10px 0 26px;box-shadow:inset 0 -3px 0 rgba(18,32,122,.15),0 3px 0 rgba(0,0,60,.3)}
 .res .ri{position:absolute;left:-10px;top:50%;transform:translateY(-50%);width:32px;height:32px;filter:drop-shadow(0 2px 0 rgba(0,0,60,.35))}
 .res .plus{position:absolute;left:10px;bottom:-6px;width:16px;height:16px;border-radius:8px;background:var(--green);border:2px solid #fff;color:#fff;font-size:12px;line-height:11px;text-align:center}
@@ -115,8 +115,7 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
   background:linear-gradient(180deg,#5BA8FF,#2A5FE0);border-top:3px solid var(--brand);border-radius:26px 26px 0 0;box-shadow:0 -6px 18px rgba(0,0,60,.35)}
 .tab{height:62px;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;opacity:.75}
 .tab .te{font-size:26px;transition:transform .2s}
-.tab.on{opacity:1;height:84px;margin-top:-22px;background:linear-gradient(180deg,#2A2618,var(--brandDark));border:3px solid var(--brand);box-shadow:0 4px 0 #7A5E1C}
-.tab.on .toon-sm{color:var(--brand2)}
+.tab.on{opacity:1;height:84px;margin-top:-22px;background:linear-gradient(180deg,#FFE9A8,var(--brand));border:3px solid #fff;box-shadow:inset 0 3px 0 rgba(255,255,255,.6),0 4px 0 #7A5E1C}
 .tab.on .te{transform:scale(1.25) translateY(-4px)}
 
 /* in-game header */
@@ -200,6 +199,8 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 @keyframes up{from{transform:translateY(100%)}}
 @keyframes fade{from{opacity:0}}
 .toast{position:fixed;left:50%;top:calc(90px + var(--safe-top));transform:translateX(-50%);z-index:60;padding:10px 18px;border-radius:18px;background:var(--brandDark);border:2px solid var(--brand);color:var(--brand2);font-family:'Noto Sans Ethiopic';font-weight:800;font-size:14px;box-shadow:0 6px 16px rgba(0,0,0,.4);animation:pop .3s;white-space:nowrap}
+.vlogo{object-fit:contain;transform:scale(1.7)}
+.avatar{overflow:hidden}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:50}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -232,7 +233,7 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 
 <div class="app">
   <div id="gate" class="center">
-    <img src="/static/images/vent logo.png" alt="Christian Vent" width="96" height="96" style="filter:drop-shadow(0 6px 0 rgba(0,0,0,.35))">
+    <img src="/static/images/vent%20logo.png" class="vlogo" alt="Christian Vent" width="96" height="96" style="filter:drop-shadow(0 6px 0 rgba(0,0,0,.35))">
     <div class="logo toon">ጨዋታዎች<small style="color:var(--brand2);text-shadow:0 2px 0 #000">Christian Vent</small></div>
     <svg width="130" height="143" class="mascot" style="position:static"><use href="#lamb"/></svg>
     <div id="gateMsg" class="toon-sm ethi" style="font-size:16px">በመፈተሽ ላይ…</div>
@@ -240,7 +241,7 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 
   <div id="main" class="hidden" style="display:flex;flex-direction:column;flex:1">
     <div class="topbar">
-      <button class="avatar" data-act="profile" aria-label="መገለጫ"><img src="/static/images/vent logo.png" alt="" width="38" height="38"></button>
+      <button class="avatar" data-act="profile" aria-label="መገለጫ"><img src="/static/images/vent%20logo.png" class="vlogo" alt="" width="38" height="38"></button>
       <button class="res" data-act="gems" aria-label="ዕንቁዎች"><span class="ri">💎</span><span class="plus">+</span><span id="gems">50</span></button>
       <button class="res" data-act="hearts" aria-label="ሕይወት"><span class="ri">❤️</span><span class="plus">+</span><span id="hearts">5</span></button>
       <button class="res" id="starRes" data-act="stars" aria-label="ነጥቦች"><span class="ri">⭐</span><span class="pts">0</span></button>
@@ -248,7 +249,7 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 
     <!-- HUB -->
     <section id="s-hub" class="screen">
-      <div class="brandrow"><img src="/static/images/vent logo.png" alt=""><b>CHRISTIAN VENT · GAMES</b></div>
+      <div class="brandrow"><img src="/static/images/vent%20logo.png" class="vlogo" alt=""><b>CHRISTIAN VENT · GAMES</b></div>
       <span class="admin">ADMIN PREVIEW · ነጥቦች አይቀመጡም</span>
       <div class="stage" id="stage">
       <div class="side">
@@ -320,7 +321,7 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 
     <!-- RESULTS -->
     <section id="s-results" class="screen hidden">
-      <div class="burst"><svg width="150" height="165" viewBox="0 0 200 220"><use href="#lamb"/></svg><img src="/static/images/vent logo.png" alt="" width="54" height="54" style="position:absolute;right:6px;bottom:6px;filter:drop-shadow(0 3px 0 rgba(0,0,0,.4))"></div>
+      <div class="burst"><svg width="150" height="165" viewBox="0 0 200 220"><use href="#lamb"/></svg><img src="/static/images/vent%20logo.png" class="vlogo" alt="" width="54" height="54" style="position:absolute;right:6px;bottom:6px;filter:drop-shadow(0 3px 0 rgba(0,0,0,.4))"></div>
       <div class="stars" id="rStars"></div>
       <div style="text-align:center"><div id="rTitle" class="toon" style="font-size:34px;font-family:'Noto Sans Ethiopic';font-weight:900"></div>
         <div class="toon-sm ethi" style="font-size:15px"><span id="rScore"></span> · <span id="rSub"></span></div></div>
@@ -350,7 +351,7 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) {
   tg.ready(); tg.expand();
-  try { tg.setHeaderColor('#0C0B09'); tg.setBackgroundColor('#0C0B09'); tg.setBottomBarColor && tg.setBottomBarColor('#0C0B09'); } catch(e){}
+  try { tg.setHeaderColor('#5FB0FF'); tg.setBackgroundColor('#0E2A9E'); tg.setBottomBarColor && tg.setBottomBarColor('#2A5FE0'); } catch(e){}
   // Full screen (Telegram Bot API 8.0+); older clients just stay expanded.
   try { if (tg.isVersionAtLeast && tg.isVersionAtLeast('8.0') && tg.requestFullscreen && !tg.isFullscreen) tg.requestFullscreen(); } catch(e){}
   try { tg.isVersionAtLeast && tg.isVersionAtLeast('7.7') && tg.disableVerticalSwipes(); } catch(e){}
@@ -407,7 +408,7 @@ function sheet(html){
 const ACTIONS = {
   soon(){ toast('🔒 ይህ ጨዋታ በቅርቡ ይመጣል!'); say('ተጨማሪ ጨዋታዎች በቅርቡ! 🔒'); },
   stars(){ show('results-tab'); },
-  profile(){ sheet(`<img src="/static/images/vent logo.png" alt="" width="80" height="80" style="margin:0 auto">
+  profile(){ sheet(`<img src="/static/images/vent%20logo.png" class="vlogo" alt="" width="80" height="80" style="margin:0 auto">
     <h3 class="toon">የእኔ ጨዋታ</h3>
     <div class="grid3"><div class="stat"><span>ነጥብ</span><b>${points}</b></div><div class="stat"><span>የተጫወቱት</span><b>${played}</b></div><div class="stat"><span>ተከታታይ ቀን</span><b>${streak.days}</b></div></div>
     <p>የአስተዳዳሪ ቅድመ እይታ፡ ውጤቶች በዚህ ስልክ ላይ ብቻ ናቸው።</p>`); },
@@ -550,7 +551,7 @@ const Memory = {
   render(){
     $('mGrid').innerHTML = this.cards.map((c,i) => {
       const m = this.matched.includes(c.k), up = m || this.up.includes(i);
-      return `<button class="card${up?' up':''}${m?' m':''}" data-i="${i}" aria-label="${up?c.t:'የተደበቀ ካርድ '+(i+1)}">${up?`<small style="color:${m?'#E8C97A':c.kind==='P'?'#6B5316':'#4A4A4A'}">${c.kind==='P'?'ሰው':'ታሪክ'}</small><b>${c.t}</b>`:'<img src="/static/images/vent logo.png" alt="">'}</button>`;
+      return `<button class="card${up?' up':''}${m?' m':''}" data-i="${i}" aria-label="${up?c.t:'የተደበቀ ካርድ '+(i+1)}">${up?`<small style="color:${m?'#E8C97A':c.kind==='P'?'#6B5316':'#4A4A4A'}">${c.kind==='P'?'ሰው':'ታሪክ'}</small><b>${c.t}</b>`:'<img src="/static/images/vent%20logo.png" class="vlogo" alt="">'}</button>`;
     }).join('');
     $('mPairs').textContent = this.matched.length; $('mMoves').textContent = this.moves;
     const done = this.matched.length === PAIRS.length, m = $('mMsg');
