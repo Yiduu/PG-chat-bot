@@ -2074,6 +2074,8 @@ def load_custom_avatar_emoji():
         for r in rows:
             k = (r['emoji'] if isinstance(r, dict) else r[0]).replace('️', '')
             cid = r['emoji_id'] if isinstance(r, dict) else r[1]
+            if k in BLOCKED_AVATARS:
+                continue   # removed from the picker for inappropriate text in the animation
             if k in ('\U0001F468', '\U0001F469'):
                 PREMIUM_SEX_IDS[k] = cid   # your own animated 👨/👩 replace the 🚹/🚺 stand-ins
             PREMIUM_AVATAR_IDS.setdefault(k, cid)
@@ -2390,6 +2392,10 @@ async def emoji_id_helper(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # can't show it, the normal emoji inside the tag is displayed - nothing breaks.
 # Env: PREMIUM_AVATARS=0 turns this off.
 PREMIUM_AVATARS_ON = os.getenv('PREMIUM_AVATARS', '1').strip().lower() not in ('0', 'false', 'no', 'off')
+# Avatars removed because their animated emoji showed inappropriate text
+# (🍌 and 🤑 from the third-party packs). Never offered or loaded again.
+BLOCKED_AVATARS = {'\U0001F34C', '\U0001F911'}
+
 PREMIUM_AVATAR_IDS = {
     '\U0001F603': '5375093189453568473',  # 😃
     '\U0001F602': '5377779249115582197',  # 😂
@@ -2472,8 +2478,6 @@ PREMIUM_AVATAR_IDS = {
     '\U0001F37F': '6190384261200088080',  # 🍿
     '\U0001F60A': '6190737646814235605',  # 😊
     '\U0001F929': '6194997288004225772',  # 🤩
-    '\U0001F911': '6199375654975179703',  # 🤑
-    '\U0001F34C': '6201608595587467750',  # 🍌
     '\U0001F62E': '6203757749977746258',  # 😮
     '\U0001F636': '6190757635592031437',  # 😶
     '\U0001F4C8': '6186192905695136027',  # 📈
@@ -2568,8 +2572,6 @@ PREMIUM_AVATAR_IDS_PACK2 = {
     '\U0001F37F': '5371081166013078244',  # 🍿
     '\U0001F60A': '5370738629486319646',  # 😊
     '\U0001F929': '5373026167722876724',  # 🤩
-    '\U0001F911': '5373303394976929925',  # 🤑
-    '\U0001F34C': '5390950002551954897',  # 🍌
     '\U0001F62E': '5370824412868122831',  # 😮
     '\U0001F636': '5370588928401218156',  # 😶
     '\U0001F4C8': '5373001317042101552',  # 📈
@@ -9612,7 +9614,7 @@ AVATAR_EMOJIS = [
     "🫢", "👋", "😓", "🐱", "🎮", "👼", "📖", "⌨️",
     "💸", "📱", "💞", "💓", "🤗", "🐷", "🐈", "🛵",
     "🏖", "🙏", "🥜", "🌈", "💯", "🎀", "🍿", "😊",
-    "🤩", "🤑", "🍌", "😮", "😶", "📈", "🆕", "📹",
+    "🤩", "😮", "😶", "📈", "🆕", "📹",
     "🗞", "🏪", "🛍", "🦋", "😍",
     # Classic avatars (no premium version in the allowed emoji packs - shown as normal emoji)
     "🦁", "🦊", "🐉", "🐼", "🦄", "💎", "🦉", "🌸",
