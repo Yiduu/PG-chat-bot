@@ -13,7 +13,7 @@
   --gold:#FFC93C;--gold2:#FF9F1C;--green:#3FD94A;--green2:#18A52A;--pink:#FF5FA2;--pink2:#D9257A;
   --blue:#4FB3FF;--blue2:#1F6FE0;--white:#fff;
   --brand:#C9A84C;--brand2:#E8C97A;--brandDark:#0C0B09;
-  --safe-top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));
+  --safe-top:max(env(safe-area-inset-top,0px), calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)));
   --safe-bot:var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
   --font:'Fredoka','Noto Sans Ethiopic',system-ui,sans-serif;
 }
@@ -361,6 +361,9 @@ body.gift-taken .fbtn .dotp{display:none}
 @keyframes lfill{0%,20%{width:0}55%{width:62%}70%{width:70%}92%,100%{width:100%}}
 @keyframes ldot{0%,100%{opacity:.2}50%{opacity:1}}
 
+/* game screens have no top bar, so they keep the gap themselves */
+body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse"] .screen{padding-top:calc(10px + var(--safe-top))}
+.load .lg{margin-top:calc(14vh + var(--safe-top))}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -573,6 +576,17 @@ if (tg) {
   // Full screen (Telegram Bot API 8.0+); older clients just stay expanded.
   try { if (tg.isVersionAtLeast && tg.isVersionAtLeast('8.0') && tg.requestFullscreen && !tg.isFullscreen) tg.requestFullscreen(); } catch(e){}
   try { tg.isVersionAtLeast && tg.isVersionAtLeast('7.7') && tg.disableVerticalSwipes(); } catch(e){}
+  // Keep content below Telegram's own Close/menu buttons. Read the insets from the API (not only the
+  // CSS vars, which some clients never set) and fall back to a safe gap in full screen.
+  const applySafe = () => {
+    const a = tg.safeAreaInset || {}, c = tg.contentSafeAreaInset || {};
+    let top = (a.top || 0) + (c.top || 0);
+    if (tg.isFullscreen && top < 60) top = 92;
+    document.documentElement.style.setProperty('--safe-top', top + 'px');
+  };
+  applySafe();
+  ['safeAreaChanged', 'contentSafeAreaChanged', 'fullscreenChanged', 'viewportChanged'].forEach(ev => { try { tg.onEvent(ev, applySafe); } catch(e){} });
+  setTimeout(applySafe, 300); setTimeout(applySafe, 1200);
   try { tg.enableClosingConfirmation && tg.isVersionAtLeast('6.2') && tg.enableClosingConfirmation(); } catch(e){}
 }
 const $ = (id) => document.getElementById(id);
