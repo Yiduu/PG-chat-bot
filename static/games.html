@@ -417,7 +417,7 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
 
     <!-- HUB -->
     <section id="s-hub" class="screen">
-      <span class="admin">ADMIN PREVIEW · ነጥቦች አይቀመጡም</span>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><span class="admin">ADMIN PREVIEW</span><a class="admin hidden" id="qAdmin" href="/games/admin" style="text-decoration:none;background:#C9A84C">✎ ጥያቄዎችን አስተካክል</a></div>
       <div class="hero">
         <h1 aria-label="ሰላም!"><span class="toon"><span class="hopl" aria-hidden="true" style="animation-delay:0.0s">ሰ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.1s">ላ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.2s">ም</span><span class="hopl" aria-hidden="true" style="animation-delay:0.3s">!</span></span></h1>
         <button class="fbtn l" data-act="gift" aria-label="የዕለቱ ስጦታ"><span class="c"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M12 9v12M3 13h18M12 9c-2-4-6-4-6-1s6 1 6 1c2-4 6-4 6-1s-6 1-6 1"/></svg><span class="dotp"><i></i><i></i></span></span><span class="t" id="giftLbl">ስጦታ</span></button>
@@ -432,7 +432,7 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
       </div>
       <p class="ask toon">ዛሬ ምን እንጫወት?</p>
       <button class="daily" data-go="scramble">
-        <span style="flex:1;min-width:0"><span class="k" style="display:block">የዕለቱ ፈተና</span><span class="q" style="display:block">ኢየሱስን ለማየት ዛፍ ላይ የወጣውን ሰው ስም አስተካክል</span></span>
+        <span style="flex:1;min-width:0"><span class="k" style="display:block">የዕለቱ ፈተና</span><span class="q" style="display:block" id="dailyQ">ኢየሱስን ለማየት ዛፍ ላይ የወጣውን ሰው ስም አስተካክል</span></span>
         <span class="plus pulse">+50</span>
       </button>
       <div class="games">
@@ -708,7 +708,9 @@ async function gate(){
   try {
     const r = await fetch('/api/mini-app/games/access', { headers: { 'X-Telegram-Init-Data': initData } });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j.success) { await Promise.all([loadProfile(), introDone]); $('gate').classList.add('hidden'); $('main').classList.remove('hidden'); show('hub'); setTimeout(() => say('ሰላም! ዛሬ እንጫወት?'), 600); return; }
+    if (r.ok && j.success) { if (j.can_edit) $('qAdmin').classList.remove('hidden');
+      api('daily').then(d => { if (d.success && d.data) $('dailyQ').textContent = d.data.clue; });
+      await Promise.all([loadProfile(), introDone]); $('gate').classList.add('hidden'); $('main').classList.remove('hidden'); show('hub'); setTimeout(() => say('ሰላም! ዛሬ እንጫወት?'), 600); return; }
     await introDone;
     $('gateMsg').innerHTML = '<span class="toon" style="font-size:22px">ጨዋታዎች በቅርቡ ይመጣሉ!</span><br><span style="font-size:14px">ይህ ክፍል አሁን ለአስተዳዳሪዎች ብቻ ነው።</span>';
   } catch (e) { await introDone; $('gateMsg').textContent = 'መገናኘት አልተቻለም። እንደገና ይሞክሩ።'; }
@@ -843,8 +845,8 @@ const PAIRS = [
 const Memory = {
   async start(){
     const j = await api('start', { game: 'memory' }); if (!j.success) return false;
-    this.sid = j.session_id;
-    this.cards = shuffle(PAIRS.flatMap(p => [{k:p[0],t:p[1],kind:'P'},{k:p[0],t:p[2],kind:'S'}]));
+    this.sid = j.session_id; this.pairs = (j.pairs && j.pairs.length) ? j.pairs : PAIRS;
+    this.cards = shuffle(this.pairs.flatMap(p => [{k:p[0],t:p[1],kind:'P'},{k:p[0],t:p[2],kind:'S'}]));
     this.up = []; this.matched = []; this.moves = 0; this.lock = false; this.elapsed = startClock($('mTime')); this.render();
   },
   render(){
@@ -853,7 +855,7 @@ const Memory = {
       return `<button class="card${up?' up':''}${m?' m':''}" data-i="${i}" aria-label="${up?c.t:'የተደበቀ ካርድ '+(i+1)}">${up?`<small style="color:${m?'#E8C97A':c.kind==='P'?'#6B5316':'#4A4A4A'}">${c.kind==='P'?'ሰው':'ታሪክ'}</small><b>${c.t}</b>`:'<img src="/static/images/vent%20logo.png" class="vlogo" alt="">'}</button>`;
     }).join('');
     $('mPairs').textContent = this.matched.length; $('mMoves').textContent = this.moves;
-    const done = this.matched.length === PAIRS.length, m = $('mMsg');
+    const done = this.matched.length === this.pairs.length, m = $('mMsg');
     m.className = done ? 'msg ok' : 'msg n';
     m.textContent = done ? 'ሁሉንም ጥንዶች አገኙ! 🎉' : 'እያንዳንዱን ሰው ከሚታወቅበት ታሪክ ጋር ያጣምሩ';
   },
@@ -866,7 +868,7 @@ const Memory = {
     const [a,b] = this.up.map(x => this.cards[x]);
     if (a.k === b.k) {
       setTimeout(() => { this.matched.push(a.k); this.up = []; this.lock = false; haptic('success'); this.render();
-        if (this.matched.length === PAIRS.length) { clearInterval(timer); const mv = this.moves;
+        if (this.matched.length === this.pairs.length) { clearInterval(timer); const mv = this.moves;
           setTimeout(async () => { await finish('memory', this.sid, { moves: mv }); }, 900); } }, 400);
     } else setTimeout(() => { this.up = []; this.lock = false; this.render(); }, 900);
   }

@@ -42,7 +42,11 @@ VERSES = [
     {'ref': 'ዕብራውያን 13፥8', 'w': ['ኢየሱስ', 'ክርስቶስ', 'ትናንትና', 'ዛሬ', 'እስከ', 'ለዘላለም', 'ያው', 'ነው።']},
     {'ref': 'ፊልጵስዩስ 4፥13', 'w': ['ኃይልን', 'በሚሰጠኝ', 'በክርስቶስ', 'ሁሉን', 'እችላለሁ።']},
 ]
-MEMORY_PAIRS = 6          # the memory game has 6 pairs (see PAIRS in games.html)
+PAIRS = [['ዳንኤል', 'የአንበሶች ጉድጓድ'], ['ኖኅ', 'መርከብ ሠራ'], ['ዮናስ', 'በዓሣ ሆድ ሦስት ቀን'],
+         ['ዳዊት', 'ጎልያድን ድል ነሣ'], ['አስቴር', 'ሕዝቧን አዳነች'], ['ሙሴ', 'ባሕሩን ከፈለ']]
+MEMORY_PAIRS = 6          # pairs per memory game
+NAME_ROUNDS, VERSE_ROUNDS = 5, 3   # questions per game, picked at random from the bank
+KINDS = ('name', 'verse', 'pair')
 
 GAMES = ('scramble', 'memory', 'verse')
 PTS_SCRAMBLE, PTS_SCRAMBLE_HINT = 20, 15
@@ -81,6 +85,16 @@ SCHEMA = [
         played_at TIMESTAMP DEFAULT LOCALTIMESTAMP
     )""",
     "CREATE INDEX IF NOT EXISTS idx_game_scores_week ON game_scores (week_start, user_id)",
+    """CREATE TABLE IF NOT EXISTS game_questions (
+        id SERIAL PRIMARY KEY,
+        kind TEXT NOT NULL,
+        answer TEXT NOT NULL,
+        clue TEXT NOT NULL DEFAULT '',
+        book TEXT NOT NULL DEFAULT '',
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMP DEFAULT LOCALTIMESTAMP
+    )""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_game_questions ON game_questions (kind, answer)",
     "CREATE INDEX IF NOT EXISTS idx_game_sessions_user ON game_sessions (user_id, started_at)",
 ]
 
@@ -104,8 +118,68 @@ def round_points(game, assisted):
     return PTS_VERSE_HINT if assisted else PTS_VERSE
 
 
-def correct_answer(game, q_idx):
-    return NAMES[q_idx]['a'] if game == 'scramble' else VERSES[q_idx]['w']
+def name_letters(name):
+    """Ethiopic letters are one character each, so a name splits into its letters directly."""
+    return [c for c in str(name) if not c.isspace()]
+
+
+def verse_words(text):
+    return str(text).split()
+
+
+KIND_WORDS = {'name': 'name', 'ስም': 'name', 'verse': 'verse', 'ጥቅስ': 'verse', 'pair': 'pair', 'ጥንድ': 'pair'}
+
+
+def parse_bulk(text):
+    """Parse pasted lines like
+         NAME  | ዘኬዎስ | ኢየሱስን ለማየት በሾላ ዛፍ ላይ የወጣ ቀራጭ። | ሉቃስ
+         VERSE | መዝሙር 23፥1 | እግዚአብሔር እረኛዬ ነው፤ የሚያሳጣኝም የለም።
+         PAIR  | ዳንኤል | የአንበሶች ጉድጓድ
+    Blank lines, '#' comments, list bullets/numbers and ``` fences are ignored.
+    Returns (items, errors): items are dicts {kind, answer, clue, book}; errors are (line_no, text, reason)."""
+    items, errors, seen = [], [], set()
+    for n, raw in enumerate(str(text or '').splitlines(), 1):
+        line = raw.strip().strip('`').strip()
+        line = line.lstrip('-*•').strip()
+        while line and (line[0].isdigit() or line[0] in '.)'):
+            line = line[1:]
+        line = line.strip()
+        if not line or line.startswith('#') or '|' not in line:
+            continue   # blank, comment, or the AI's own chatter
+        parts = [x.strip() for x in line.strip('|').split('|')]
+        kind = KIND_WORDS.get(parts[0].lower())
+        if not kind:
+            errors.append((n, raw.strip(), 'Start the line with NAME, VERSE or PAIR'))
+            continue
+        if kind == 'name':
+            if len(parts) < 3:
+                errors.append((n, raw.strip(), 'NAME needs: NAME | name | clue | book')); continue
+            answer, clue, book = parts[1], parts[2], (parts[3] if len(parts) > 3 else '')
+            k = len(name_letters(answer))
+            if not 2 <= k <= 10:
+                errors.append((n, raw.strip(), 'Name must be 2 to 10 letters')); continue
+            if answer in clue:
+                errors.append((n, raw.strip(), 'The clue gives the name away')); continue
+        elif kind == 'verse':
+            if len(parts) < 3:
+                errors.append((n, raw.strip(), 'VERSE needs: VERSE | reference | verse text')); continue
+            book, clue, answer = '', parts[1], ' '.join(verse_words(parts[2]))
+            w = verse_words(answer)
+            if not 3 <= len(w) <= 16 or any(len(x) > 38 for x in w):
+                errors.append((n, raw.strip(), 'Verse must be 3 to 16 words')); continue
+        else:
+            if len(parts) < 3:
+                errors.append((n, raw.strip(), 'PAIR needs: PAIR | name | short story')); continue
+            answer, clue, book = parts[1], parts[2], ''
+            if not answer or not clue or len(answer) > 20 or len(clue) > 30:
+                errors.append((n, raw.strip(), 'Keep the name under 20 and the story under 30 characters')); continue
+        if not clue or len(clue) > 200:
+            errors.append((n, raw.strip(), 'Clue/reference is empty or too long')); continue
+        if (kind, answer) in seen:
+            errors.append((n, raw.strip(), 'Repeated in this paste')); continue
+        seen.add((kind, answer))
+        items.append({'kind': kind, 'answer': answer, 'clue': clue, 'book': book})
+    return items, errors
 
 
 def first_wrong_position(current, correct):
@@ -142,7 +216,26 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             if not _ready['ok']:
                 for stmt in SCHEMA:
                     db_execute(stmt)
+                if not db_fetch_one("SELECT 1 AS x FROM game_questions LIMIT 1"):
+                    seed = ([('name', ''.join(q['a']), q['clue'], q['book']) for q in NAMES] +
+                            [('verse', ' '.join(v['w']), v['ref'], '') for v in VERSES] +
+                            [('pair', a, b, '') for a, b in PAIRS])
+                    for row in seed:
+                        db_execute("INSERT INTO game_questions (kind, answer, clue, book) VALUES (%s,%s,%s,%s) "
+                                   "ON CONFLICT DO NOTHING", row)
                 _ready['ok'] = True
+
+    def bank(kind):
+        return db_fetch_all("SELECT id, answer, clue, book FROM game_questions WHERE kind=%s AND active "
+                            "ORDER BY id", (kind,)) or []
+
+    def scrambled(seq):
+        out = seq[:]
+        for _ in range(20):
+            if len(out) < 2 or out != seq:
+                break
+            random.shuffle(out)
+        return out
 
     def who():
         uid, err = verified_user(require_admin=not public)
@@ -175,7 +268,8 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         uid, err = who()
         if err:
             return err
-        return jsonify({'success': True, 'admin': not public})
+        can_edit = verified_user(require_admin=True)[1] is None
+        return jsonify({'success': True, 'admin': not public, 'can_edit': can_edit})
 
     @app.route('/api/mini-app/games/profile', methods=['GET'])
     def games_profile():
@@ -208,27 +302,32 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         if int(n['n']) >= DAILY_PLAY_CAP * 3:
             return bad('Too many games today. Come back tomorrow!', 429)
 
-        questions, picked = [], []
+        questions, picked, answers, pairs = [], [], [], []
         if game == 'scramble':
-            picked = random.sample(range(len(NAMES)), len(NAMES))
-            for i in picked:
-                letters = NAMES[i]['a'][:]
-                while len(letters) > 1 and letters == NAMES[i]['a']:
-                    random.shuffle(letters)
-                questions.append({'letters': letters, 'clue': NAMES[i]['clue'], 'book': NAMES[i]['book']})
+            rows = bank('name')
+            for r in random.sample(rows, min(NAME_ROUNDS, len(rows))):
+                ans = name_letters(r['answer'])
+                picked.append(r['id']); answers.append(ans)
+                questions.append({'letters': scrambled(ans), 'clue': r['clue'], 'book': r['book']})
         elif game == 'verse':
-            picked = random.sample(range(len(VERSES)), len(VERSES))
-            for i in picked:
-                words = VERSES[i]['w'][:]
-                while len(words) > 1 and words == VERSES[i]['w']:
-                    random.shuffle(words)
-                questions.append({'ref': VERSES[i]['ref'], 'words': words})
+            rows = bank('verse')
+            for r in random.sample(rows, min(VERSE_ROUNDS, len(rows))):
+                ans = verse_words(r['answer'])
+                picked.append(r['id']); answers.append(ans)
+                questions.append({'ref': r['clue'], 'words': scrambled(ans)})
+        else:
+            rows = bank('pair')
+            if len(rows) < MEMORY_PAIRS:
+                rows = [{'id': -i, 'answer': a, 'clue': b} for i, (a, b) in enumerate(PAIRS, 1)]
+            pairs = [[str(r['id']), r['answer'], r['clue']] for r in random.sample(rows, MEMORY_PAIRS)]
+        if game != 'memory' and not questions:
+            return bad('No questions yet. Ask an admin to add some.', 503)
 
         sid = uuid.uuid4().hex
-        payload = {'picked': picked, 'solved': {}, 'hinted': [], 'tries': {}}
+        payload = {'picked': picked, 'answers': answers, 'solved': {}, 'hinted': [], 'tries': {}}
         db_execute("INSERT INTO game_sessions (session_id, user_id, game, payload) VALUES (%s,%s,%s,%s)",
                    (sid, uid, game, json.dumps(payload)))
-        return jsonify({'success': True, 'session_id': sid, 'questions': questions})
+        return jsonify({'success': True, 'session_id': sid, 'questions': questions, 'pairs': pairs})
 
     def read_round(uid, body):
         """Shared by /check and /hint: returns (sess, payload, q, error_response)."""
@@ -236,7 +335,7 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         if not sess or sess['game'] not in ('scramble', 'verse'):
             return None, None, None, bad('Game expired or already submitted')
         q = body.get('q')
-        if not isinstance(q, int) or not 0 <= q < len(p['picked']):
+        if not isinstance(q, int) or not 0 <= q < len(p.get('answers', [])):
             return None, None, None, bad('Bad question')
         return sess, p, q, None
 
@@ -259,7 +358,7 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             return bad('Too many tries', 429)
         p['tries'][str(q)] = tries
         game = sess['game']
-        if answer == correct_answer(game, p['picked'][q]):
+        if answer == p['answers'][q]:
             assisted = q in p['hinted'] or (game == 'verse' and tries > 1)
             pts = round_points(game, assisted)
             p['solved'][str(q)] = pts
@@ -281,7 +380,7 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         current = body.get('current')
         if not _is_str_list(current):
             return bad('Bad input')
-        correct = correct_answer(sess['game'], p['picked'][q])
+        correct = p['answers'][q]
         pos = first_wrong_position(current, correct)
         if pos is None or str(q) in p['solved']:
             return bad('Nothing to hint')
@@ -365,5 +464,70 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
                  'badge': r.get('weekly_badge') or '', 'points': int(r['pts']), 'games': int(r['games']),
                  'me': r['user_id'] == uid} for i, r in enumerate(rows)]
         return jsonify({'success': True, 'scope': scope, 'data': data})
+
+    @app.route('/api/mini-app/games/daily', methods=['GET'])
+    def games_daily():
+        """Today's challenge: the same name question for everyone, changing every day."""
+        uid, err = who()
+        if err:
+            return err
+        rows = bank('name')
+        if not rows:
+            return jsonify({'success': True, 'data': None})
+        r = rows[db_fetch_one("SELECT (CURRENT_DATE - DATE '2024-01-01') AS d")['d'] % len(rows)]
+        return jsonify({'success': True, 'data': {'clue': r['clue'], 'book': r['book']}})
+
+    # ---------------- admin: question bank (always admin-only, even when the games are public)
+    def admin():
+        uid, err = verified_user(require_admin=True)
+        if not err:
+            ensure_schema()
+        return uid, err
+
+    @app.route('/api/mini-app/games/admin/questions', methods=['GET'])
+    def games_admin_list():
+        uid, err = admin()
+        if err:
+            return err
+        rows = db_fetch_all("SELECT id, kind, answer, clue, book, active FROM game_questions "
+                            "ORDER BY kind, id DESC") or []
+        return jsonify({'success': True, 'data': [dict(r) for r in rows]})
+
+    @app.route('/api/mini-app/games/admin/questions/import', methods=['POST'])
+    def games_admin_import():
+        """dry_run=true only previews. Existing questions (same kind + answer) are skipped, not changed."""
+        uid, err = admin()
+        if err:
+            return err
+        body = request.get_json(silent=True) or {}
+        text = str(body.get('text') or '')[:100000]
+        items, errors = parse_bulk(text)
+        existing = {(r['kind'], r['answer']) for r in (db_fetch_all("SELECT kind, answer FROM game_questions") or [])}
+        new = [i for i in items if (i['kind'], i['answer']) not in existing]
+        dupes = [i for i in items if (i['kind'], i['answer']) in existing]
+        if not body.get('dry_run'):
+            for i in new:
+                db_execute("INSERT INTO game_questions (kind, answer, clue, book) VALUES (%s,%s,%s,%s) "
+                           "ON CONFLICT DO NOTHING", (i['kind'], i['answer'], i['clue'], i['book']))
+        return jsonify({'success': True, 'new': new, 'dupes': dupes,
+                        'errors': [{'line': n, 'text': t[:160], 'reason': r} for n, t, r in errors],
+                        'saved': 0 if body.get('dry_run') else len(new)})
+
+    @app.route('/api/mini-app/games/admin/questions/update', methods=['POST'])
+    def games_admin_update():
+        uid, err = admin()
+        if err:
+            return err
+        body = request.get_json(silent=True) or {}
+        qid = body.get('id')
+        if not isinstance(qid, int):
+            return bad('Bad id')
+        if body.get('delete'):
+            db_execute("DELETE FROM game_questions WHERE id=%s", (qid,))
+        elif isinstance(body.get('active'), bool):
+            db_execute("UPDATE game_questions SET active=%s WHERE id=%s", (body['active'], qid))
+        else:
+            return bad('Nothing to change')
+        return jsonify({'success': True})
 
     return app
