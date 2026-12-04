@@ -257,7 +257,7 @@ body.gift-taken .fbtn .dotp{display:none}
 @keyframes ping{0%{transform:scale(1);opacity:.7}100%{transform:scale(2.2);opacity:0}}
 .ask{margin:2px 0 4px;text-align:center;font-size:24px}
 .evh{position:relative;overflow:hidden;width:100%;border-radius:28px;border:3px solid #111;padding:18px 16px 16px;text-align:center;color:#fff;
-  background:radial-gradient(circle at 50% 0,#8E6BC0 0,#4B2F73 55%,#2A1745 100%);box-shadow:0 10px 0 #111,0 18px 30px rgba(75,47,115,.45);margin-bottom:14px;animation:evglow 2.4s ease-in-out infinite}
+  background:radial-gradient(circle at 50% 0,#2FC48F 0,#0E7A56 50%,#063B2C 100%);box-shadow:0 10px 0 #111,0 18px 30px rgba(6,59,44,.45);animation:evglow 2.4s ease-in-out infinite}
 .evh::before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent 0 20deg,rgba(255,215,90,.16) 20deg 40deg,transparent 40deg 70deg,rgba(255,215,90,.16) 70deg 90deg,transparent 90deg 140deg,rgba(255,215,90,.16) 140deg 160deg,transparent 160deg 220deg,rgba(255,215,90,.16) 220deg 240deg,transparent 240deg 300deg,rgba(255,215,90,.16) 300deg 320deg,transparent 320deg);animation:spin 14s linear infinite}
 .evh::after{content:"";position:absolute;top:0;bottom:0;width:35%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.25),transparent);animation:shine 3.2s ease-in-out infinite}
 .evh>*{position:relative;z-index:1}
@@ -273,6 +273,19 @@ body.gift-taken .fbtn .dotp{display:none}
 .cdb b{display:block;font-size:24px;line-height:1;font-variant-numeric:tabular-nums}.cdb span{font-size:11px}
 .evh .go{display:block;margin:16px auto 0;width:100%;height:56px;border-radius:28px;border:3px solid #111;background:linear-gradient(#FFE38A,#FFC93C);color:#111;font:inherit;font-size:20px;font-weight:700;box-shadow:0 6px 0 #111;animation:pulseb 1.4s ease-in-out infinite}
 .evh .me{margin-top:10px;font-size:14px;color:#FFE38A}
+.evpop{position:fixed;inset:0;z-index:50;background:rgba(10,20,15,.62);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 18px;animation:fade .25s}
+.evpop .evh{max-width:380px;animation:popin .45s cubic-bezier(.3,1.5,.5,1),evglow 2.4s ease-in-out .45s infinite}
+.evx{margin-top:22px;width:54px;height:54px;border-radius:50%;border:3px solid #fff;background:rgba(0,0,0,.35);color:#fff;font-size:26px;line-height:1;display:flex;align-items:center;justify-content:center}
+.evpop.closing{animation:fade .3s reverse forwards}.evpop.closing .evh{animation:shrink .35s ease-in forwards}
+.evchip{position:fixed;right:0;top:42%;z-index:40;display:flex;align-items:center;gap:6px;max-width:150px;padding:8px 10px 8px 12px;border:3px solid #111;border-right:0;border-radius:22px 0 0 22px;
+  background:linear-gradient(135deg,#FFE38A,#FFC93C);color:#111;font:inherit;font-size:13px;font-weight:700;box-shadow:-4px 4px 0 #111;animation:chipin .4s cubic-bezier(.3,1.5,.5,1),blink 1.6s ease-in-out .4s infinite}
+.evchip b{font-size:24px;animation:jig 2.4s ease-in-out infinite}.evchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.evchip i{position:absolute;top:-4px;left:-4px;width:12px;height:12px;border-radius:50%;background:#E5484D;border:2px solid #111}
+@keyframes popin{from{transform:scale(.4) translateY(40px);opacity:0}}
+@keyframes shrink{to{transform:translate(45%,-10%) scale(.1);opacity:0}}
+@keyframes chipin{from{transform:translateX(100%)}}
+@keyframes blink{0%,100%{box-shadow:-4px 4px 0 #111,0 0 0 0 rgba(255,201,60,.9)}50%{box-shadow:-4px 4px 0 #111,0 0 0 10px rgba(255,201,60,0)}}
+.evg .pl.ok{background:#0E7A56}
 @keyframes evglow{50%{box-shadow:0 10px 0 #111,0 18px 44px rgba(255,201,60,.55)}}
 @keyframes dot{50%{opacity:.25}}
 /* competition screen */
@@ -280,7 +293,7 @@ body.gift-taken .fbtn .dotp{display:none}
 .guide{background:#fff;border-radius:24px;border:3px solid #111;padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 6px 0 #111;margin:16px 0}
 .guide h3{margin:0;font-size:20px}
 .gstep{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.4;text-align:left;color:#111}
-.gstep b{flex:none;width:30px;height:30px;border-radius:50%;background:#6E5285;color:#fff;display:flex;align-items:center;justify-content:center;border:2px solid #111}
+.gstep b{flex:none;width:30px;height:30px;border-radius:50%;background:#0E7A56;color:#fff;display:flex;align-items:center;justify-content:center;border:2px solid #111}
 .evg{display:flex;flex-direction:column;gap:12px}
 .evg button{display:flex;align-items:center;gap:14px;width:100%;padding:12px 14px;border-radius:22px;border:3px solid #111;background:#fff;box-shadow:0 6px 0 #111;font:inherit;text-align:left;color:#111}
 .evg button:active{transform:translateY(4px);box-shadow:0 2px 0 #111}
@@ -451,16 +464,6 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
 
     <!-- HUB -->
     <section id="s-hub" class="screen">
-      <div class="evh hidden" id="evHero" data-act="event" role="button" tabindex="0">
-        <span class="tag" id="evTag"><i></i><span id="evTagT">አሁን እየተካሄደ</span></span>
-        <div class="cup">🏆</div>
-        <div class="tt" id="evTitle"></div>
-        <div class="pz hidden" id="evPrize"></div>
-        <div class="cdl" id="evCdl">ለማለቅ የቀረው</div>
-        <div class="cdb" id="evCd"></div>
-        <button class="go" id="evGo">ተወዳደር!</button>
-        <div class="me hidden" id="evMe"></div>
-      </div>
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><span class="admin">ADMIN PREVIEW</span><a class="admin hidden" id="qAdmin" href="/games/admin" style="text-decoration:none;background:#C9A84C">✎ ጥያቄዎችን አስተካክል</a></div>
       <div class="hero">
         <h1 aria-label="ሰላም!"><span class="toon"><span class="hopl" aria-hidden="true" style="animation-delay:0.0s">ሰ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.1s">ላ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.2s">ም</span><span class="hopl" aria-hidden="true" style="animation-delay:0.3s">!</span></span></h1>
@@ -514,6 +517,20 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
     </section>
 
     <!-- LEADERBOARD -->
+<div class="evpop hidden" id="evPop" role="dialog" aria-label="ውድድር">
+      <div class="evh" id="evHero" data-act="event" role="button" tabindex="0">
+        <span class="tag" id="evTag"><i></i><span id="evTagT">አሁን እየተካሄደ</span></span>
+        <div class="cup">🏆</div>
+        <div class="tt" id="evTitle"></div>
+        <div class="pz hidden" id="evPrize"></div>
+        <div class="cdl" id="evCdl">ለማለቅ የቀረው</div>
+        <div class="cdb" id="evCd"></div>
+        <button class="go" id="evGo">ተወዳደር!</button>
+        <div class="me hidden" id="evMe"></div>
+      </div>
+      <button class="evx" id="evX" aria-label="ዝጋ">✕</button>
+    </div>
+    <button class="evchip hidden" id="evChip" aria-label="ውድድር"><i></i><b>🏆</b><span id="evChipT"></span></button>
     <section id="s-event" class="screen evs hidden">
       <div class="evh" style="animation:none">
         <span class="tag" id="esTag"><i></i><span id="esTagT"></span></span>
@@ -525,8 +542,8 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
       <div class="guide">
         <h3 class="toon">እንዴት ይወዳደራሉ?</h3>
         <div class="gstep"><b>1</b><span>ከታች አንድ ጨዋታ ይምረጡና ይጫወቱ። ሁሉም ተወዳዳሪ ተመሳሳይ ጥያቄዎችን ያገኛል።</span></div>
-        <div class="gstep"><b>2</b><span>በእያንዳንዱ ጨዋታ ያገኙት <b style="all:unset;font-weight:700">ምርጥ ውጤት</b> ይቆጠራል። ደግመው በመጫወት ውጤትዎን ማሻሻል ይችላሉ።</span></div>
-        <div class="gstep"><b>3</b><span>ብዙ ጨዋታዎችን በተጫወቱ ቁጥር ነጥብዎ ይጨምራል። እኩል ከሆነ በፍጥነት የጨረሰ ያሸንፋል።</span></div>
+        <div class="gstep"><b>2</b><span>እያንዳንዱን ጨዋታ መጫወት የሚችሉት <b style="all:unset;font-weight:700">አንድ ጊዜ ብቻ</b> ነው። ከጀመሩ በኋላ ቢያቋርጡም እንደተጫወቱ ይቆጠራል፤ ስለዚህ ተረጋግተው ይጀምሩ።</span></div>
+        <div class="gstep"><b>3</b><span>የሁሉም ጨዋታዎች ነጥብ ይደመራል፤ ስለዚህ ሁሉንም ይጫወቱ። እኩል ከሆነ በፍጥነት የጨረሰ ያሸንፋል።</span></div>
         <div class="gstep"><b>4</b><span>ውድድሩ ሲያልቅ 1ኛ–3ኛ የወጡት በቻናሉ ይታወቃሉ፤ ሽልማቱን ለመስጠት እናገኝዎታለን። 🎁</span></div>
       </div>
       <h3 class="toon" style="margin:0 0 12px;font-size:22px;text-align:center" id="esPick">ጨዋታ ይምረጡ</h3>
@@ -741,9 +758,21 @@ function tickEvent(){ if (!EV) return; const k = paintEv('ev');
 function renderEventGames(){ const k = evState()[0];
   $('esPick').textContent = k === 'live' ? 'ጨዋታ ይምረጡና ይጀምሩ' : k === 'soon' ? 'ውድድሩ ሲጀምር እነዚህን ይጫወታሉ' : 'ውድድሩ ተጠናቋል';
   $('esGames').innerHTML = EV.games.filter(g => EVG[g]).map(g => { const [n, d, ic, bg] = EVG[g];
-    return `<button ${k === 'live' ? `data-go="${g}"` : 'disabled'}><span class="ic" style="background:${bg}">${ic}</span><span><span class="nm">${n}</span><span class="ds">${d}</span></span><span class="pl">${k === 'live' ? 'ተጫወት' : '🔒'}</span></button>`; }).join(''); }
-function loadEvent(){ return api('event').then(j => { EV = j.success ? j.data : null; $('evHero').classList.toggle('hidden', !EV); $('bTabs').classList.toggle('hidden', !EV);
-  if (EV) tickEvent(); }); }
+    const done = (EV.played || []).includes(g), open = k === 'live' && !done;
+    return `<button ${open ? `data-evgo="${g}"` : 'disabled'}><span class="ic" style="background:${bg}">${ic}</span><span><span class="nm">${n}</span><span class="ds">${done ? 'ተጫውተዋል — ውጤትዎ ተመዝግቧል' : d}</span></span><span class="pl${done ? ' ok' : ''}">${done ? '✓' : k === 'live' ? 'ተጫወት' : '🔒'}</span></button>`; }).join(''); }
+let EVPLAY = false;
+document.addEventListener('click', e => { const b = e.target.closest('[data-evgo]'); if (!b) return;
+  const s = sheet(`<div class="big">🏆</div><h3 class="toon">ዝግጁ ነዎት?</h3><p>ይህን ጨዋታ በውድድሩ መጫወት የሚችሉት <b>አንድ ጊዜ ብቻ</b> ነው። ከጀመሩ በኋላ መመለስ አይቻልም።</p><button class="g3d green ethi" id="evStart" style="font-size:18px">ጀምር ▶</button>`);
+  s.querySelector('#evStart').onclick = () => { s.remove(); EVPLAY = true; show(b.dataset.evgo); }; });
+function openPop(){ if (!EV) return; $('evChip').classList.add('hidden'); const p = $('evPop'); p.classList.remove('hidden', 'closing'); }
+function closePop(){ const p = $('evPop'); p.classList.add('closing'); setTimeout(() => { p.classList.add('hidden'); p.classList.remove('closing');
+  if (EV) { $('evChipT').textContent = EV.title; $('evChip').classList.remove('hidden'); } }, 320); }
+let popShown = false;
+function loadEvent(){ return api('event').then(j => { EV = j.success ? j.data : null; $('bTabs').classList.toggle('hidden', !EV);
+  if (!EV) { $('evChip').classList.add('hidden'); return; } tickEvent();
+  if (!popShown) { popShown = true; setTimeout(openPop, 900); } else if ($('evPop').classList.contains('hidden') && ['hub','profile','board'].includes(document.body.dataset.s)) { $('evChipT').textContent = EV.title; $('evChip').classList.remove('hidden'); } }); }
+document.addEventListener('click', e => { if (e.target.closest('#evX')) { e.stopPropagation(); closePop(); }
+  else if (e.target.closest('#evChip')) openPop(); else if (e.target.id === 'evPop') closePop(); }, true);
 setInterval(tickEvent, 1000);
 function renderBoard(){
   $('podium').innerHTML = ''; $('boardList').innerHTML = '<div style="text-align:center;opacity:.7">…</div>';
@@ -774,7 +803,8 @@ function sheet(html){
 const ACTIONS = {
   soon(){ toast('🔒 ይህ ጨዋታ በቅርቡ ይመጣል!'); say('ተጨማሪ ጨዋታዎች በቅርቡ! 🔒'); },
   stars(){ show('board'); },
-  event(){ if (!EV) return; if (evState()[0] === 'done') return ACTIONS.evboard(); show('event'); },
+  event(){ if (!EV) return; $('evPop').classList.add('hidden'); $('evChipT').textContent = EV.title; $('evChip').classList.remove('hidden');
+    if (evState()[0] === 'done') return ACTIONS.evboard(); show('event'); },
   evboard(){ boardTab = 'event'; syncTabs(); show('board'); },
   profile(){ show('profile'); },
   gems(){ const s = sheet(`<div class="big">💎</div><h3 class="toon">ዕንቁዎች፡ ${gems}</h3><p>ዕንቁዎች ፍንጭ ለመግዛት ይጠቅማሉ። ፍንጭ ሲጠቀሙ 5 ዕንቁ ይቀንሳል።</p>
@@ -829,6 +859,7 @@ function show(name){
   document.querySelectorAll('section.screen').forEach(s => s.classList.add('hidden'));
   $('s-' + name).classList.remove('hidden');
   document.body.dataset.s = name;
+  if (EV) $('evChip').classList.toggle('hidden', !['hub','profile','board'].includes(name) || !$('evPop').classList.contains('hidden'));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.go === name));
   document.querySelector('.tabbar').classList.toggle('hidden', !['hub','results','profile','board'].includes(name));
   if (name === 'profile') renderProfile();
@@ -846,17 +877,18 @@ function show(name){
 }
 async function begin(G){
   const ok = await G.start();
-  if (ok === false) { hearts++; played--; refreshBar(); toast('መገናኘት አልተቻለም። እንደገና ይሞክሩ።'); show('hub'); }
+  if (ok === false || typeof ok === 'string') { hearts++; played--; refreshBar(); toast(typeof ok === 'string' ? ok : 'መገናኘት አልተቻለም። እንደገና ይሞክሩ።'); show(EV && typeof ok === 'string' ? 'event' : 'hub'); }
 }
 // Ends a game: the server totals the rounds it checked itself and returns the official points.
 async function finish(game, sid, extra){
   clearInterval(timer);
   const j = await api('submit', Object.assign({ session_id: sid }, extra || {}));
+  if (EV) loadEvent();
   if (!j.success) { toast(j.error === 'network' ? 'መገናኘት አልተቻለም' : 'ውጤቱ አልተመዘገበም'); results(game, 0, 1, 0, 0, 0); return; }
   results(game, j.correct, j.total, j.points, j.secs, j.hints);
   loadProfile();
 }
-document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) show(g.dataset.go); });
+document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { EVPLAY = false; show(g.dataset.go); } });
 if (tg && tg.BackButton) tg.BackButton.onClick(() => show('hub'));
 function startClock(el){ let t = 0; el.textContent = fmt(0); timer = setInterval(() => { t++; el.textContent = fmt(t); }, 1000); return () => t; }
 
@@ -886,7 +918,7 @@ $('rAgain').onclick = () => show(lastGame);
 // Questions come from the server (/games/start) WITHOUT answers; the server checks every round.
 const Scramble = {
   async start(){
-    const j = await api('start', { game: 'scramble' }); if (!j.success) return false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
+    const j = await api('start', { game: 'scramble', event: EVPLAY }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
     this.sid = j.session_id; this.Q = j.questions;
     this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = startClock($('scTime')); this.load();
   },
@@ -947,7 +979,7 @@ const PAIRS = [
 ];
 const Memory = {
   async start(){
-    const j = await api('start', { game: 'memory' }); if (!j.success) return false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
+    const j = await api('start', { game: 'memory', event: EVPLAY }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
     this.sid = j.session_id; this.pairs = (j.pairs && j.pairs.length) ? j.pairs : PAIRS;
     this.cards = shuffle(this.pairs.flatMap(p => [{k:p[0],t:p[1],kind:'P'},{k:p[0],t:p[2],kind:'S'}]));
     this.up = []; this.matched = []; this.moves = 0; this.lock = false; this.elapsed = startClock($('mTime')); this.render();
@@ -981,7 +1013,7 @@ $('mGrid').onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) Mem
 // ---------- 3. Verse puzzle ----------
 const Verse = {
   async start(){
-    const j = await api('start', { game: 'verse' }); if (!j.success) return false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
+    const j = await api('start', { game: 'verse', event: EVPLAY }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
     this.sid = j.session_id; this.Q = j.questions;
     this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = (() => { const s = Date.now(); return () => Math.round((Date.now()-s)/1000); })(); this.load();
   },

@@ -115,6 +115,10 @@ SCHEMA = [
     "ALTER TABLE game_scores ADD COLUMN IF NOT EXISTS event_id INTEGER",
     "CREATE INDEX IF NOT EXISTS idx_game_scores_event ON game_scores (event_id, user_id)",
     "CREATE INDEX IF NOT EXISTS idx_game_sessions_user ON game_sessions (user_id, started_at)",
+    "ALTER TABLE game_sessions ADD COLUMN IF NOT EXISTS event_id INTEGER",
+    # one attempt per game per competition, enforced by the database itself
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_game_sessions_event ON game_sessions (user_id, game, event_id) "
+    "WHERE event_id IS NOT NULL",
 ]
 
 WEEK_START_SQL = "date_trunc('week', LOCALTIMESTAMP)::date"
@@ -268,13 +272,19 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         return db_fetch_all("SELECT id, answer, clue, book FROM game_questions WHERE kind=%s AND active "
                             "ORDER BY id", (kind,)) or []
 
-    def event_row(where, params=()):
-        r = db_fetch_one(f"SELECT * FROM game_events WHERE {where} ORDER BY starts_at LIMIT 1", params)
+    def event_row(where, params=(), order='starts_at'):
+        r = db_fetch_one(f"SELECT * FROM game_events WHERE {where} ORDER BY {order} LIMIT 1", params)
         if r:
             r = dict(r)
             r['games'] = json.loads(r['games']); r['questions'] = json.loads(r['questions'])
             r['excluded'] = json.loads(r['excluded'] or '[]')
         return r
+
+    def played_in(event_id, uid, game=None):
+        rows = db_fetch_all("SELECT DISTINCT game FROM game_sessions WHERE event_id=%s AND user_id=%s",
+                            (event_id, uid)) or []
+        games = [r['game'] for r in rows]
+        return (game in games) if game else games
 
     def live_event():
         return event_row(f"starts_at <= {NOW_UTC} AND ends_at > {NOW_UTC}")
@@ -387,13 +397,22 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             return bad('Too many games today. Come back tomorrow!', 429)
 
         questions, picked, answers, pairs = [], [], [], []
-        ev = live_event()
-        ev = ev if ev and game in ev['games'] else None
+        ev = None
+        if (request.get_json(silent=True) or {}).get('event'):
+            ev = live_event()
+            if not ev or game not in ev['games']:
+                return bad('ውድድሩ አሁን ክፍት አይደለም', 409)
+            if played_in(ev['id'], uid, game):
+                return bad('ይህን ጨዋታ በዚህ ውድድር ተጫውተዋል። አንድ ጊዜ ብቻ ነው።', 409)
         if ev:                                    # same questions for everyone, shuffled order
             rows = rows_by_ids(ev['questions'].get(game, []))
             random.shuffle(rows)
         else:
-            pool = bank(GAME_KIND[game])
+            # practice games never show questions saved for a current or upcoming competition
+            hold = set()
+            for e in db_fetch_all(f"SELECT questions FROM game_events WHERE ends_at > {NOW_UTC}") or []:
+                hold.update(json.loads(e['questions'] or '{}').get(game, []))
+            pool = [r for r in bank(GAME_KIND[game]) if r['id'] not in hold] or bank(GAME_KIND[game])
             rows = random.sample(pool, min(GAME_ROUNDS[game], len(pool)))
         if game == 'scramble':
             for r in rows:
@@ -415,8 +434,13 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         sid = uuid.uuid4().hex
         payload = {'picked': picked, 'answers': answers, 'solved': {}, 'hinted': [], 'tries': {},
                    'event_id': ev['id'] if ev else None}
-        db_execute("INSERT INTO game_sessions (session_id, user_id, game, payload) VALUES (%s,%s,%s,%s)",
-                   (sid, uid, game, json.dumps(payload)))
+        try:
+            db_execute("INSERT INTO game_sessions (session_id, user_id, game, payload, event_id) "
+                       "VALUES (%s,%s,%s,%s,%s)", (sid, uid, game, json.dumps(payload), ev['id'] if ev else None))
+        except Exception:
+            if ev and played_in(ev['id'], uid, game):   # lost a double-tap race
+                return bad('ይህን ጨዋታ በዚህ ውድድር ተጫውተዋል። አንድ ጊዜ ብቻ ነው።', 409)
+            raise
         return jsonify({'success': True, 'session_id': sid, 'questions': questions, 'pairs': pairs,
                         'event': ev['title'] if ev else None})
 
@@ -629,13 +653,14 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         if err:
             return err
         ev = (live_event() or event_row(f"starts_at > {NOW_UTC}") or
-              event_row(f"ends_at <= {NOW_UTC} AND ends_at > {NOW_UTC} - interval '7 days' "
-                        f"ORDER BY ends_at DESC, starts_at"))
+              event_row(f"ends_at <= {NOW_UTC} AND ends_at > {NOW_UTC} - interval '7 days'",
+                        order='ends_at DESC'))
         if not ev:
             return jsonify({'success': True, 'data': None})
         me = next((r for r in board_rows(ev, uid, limit=0) if r['me']), None)
         out = event_public(ev)
         out['me'] = {'rank': me['rank'], 'points': me['points']} if me else None
+        out['played'] = played_in(ev['id'], uid)
         return jsonify({'success': True, 'data': out})
 
     @app.route('/api/mini-app/games/event/board', methods=['GET'])
