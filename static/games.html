@@ -6,7 +6,7 @@
 <title>ጨዋታዎች · Christian Vent</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Noto+Sans+Ethiopic:wght@600;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+Ethiopic:wght@600;700;800;900&display=swap" rel="stylesheet">
 <style>
 :root{
   --sky1:#2E7BFF;--sky2:#1846D6;--sky3:#0E2A9E;--ink:#12207A;
@@ -15,7 +15,7 @@
   --brand:#C9A84C;--brand2:#E8C97A;--brandDark:#0C0B09;
   --safe-top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));
   --safe-bot:var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
-  --font:'Lilita One','Noto Sans Ethiopic',system-ui,sans-serif;
+  --font:'Fredoka','Noto Sans Ethiopic',system-ui,sans-serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
 html,body{margin:0;min-height:100%;background:var(--sky3);color:#fff;font-family:var(--font);font-weight:800;overflow-x:hidden}
@@ -203,6 +203,164 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 .vlogo{object-fit:contain;transform:scale(1.7)}
 .avatar{overflow:hidden}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:50}
+
+/* ================= NEW LOOK (light, clean, one text style) ================= */
+html,body{background:#FBF6C9;color:#111;font-weight:700}
+body{background:linear-gradient(180deg,#F2EC6B 0%,#FBF6C9 45%,#FFFFFF 100%) fixed}
+body[data-s="profile"]{background:linear-gradient(180deg,#5B9BFF 0%,#A9CBFF 50%,#EEF5FF 100%) fixed}
+body[data-s="board"],body[data-s="results"]{background:linear-gradient(180deg,#C8F06B 0%,#E6F8B8 50%,#FFFFFF 100%) fixed}
+body[data-s="scramble"],body[data-s="memory"],body[data-s="verse"]{background:linear-gradient(180deg,#FBF6C9 0%,#FFFFFF 60%) fixed}
+.bg{display:none}
+/* one text style everywhere: dark ink, white sticker outline, soft shadow */
+.toon,.title{color:#111;text-shadow:0 3px 0 #fff,0 -1px 0 #fff,2px 0 0 #fff,-2px 0 0 #fff,0 8px 14px rgba(0,0,0,.16)}
+.toon-sm{color:#111;text-shadow:0 1px 0 rgba(255,255,255,.8)}
+.ethi,.gtitle,.tile .tn,.ribbon .txt,.sheet h3,.sheet p,.msg,.card b,.card small,.word,.slot,.lt,.stat span,.av{font-family:'Fredoka','Noto Sans Ethiopic',sans-serif}
+.hopl{display:inline-block;animation:hopl 2.4s ease-in-out infinite}
+@keyframes hopl{0%,70%,100%{transform:translateY(0)}35%{transform:translateY(-7px)}}
+.g3d{color:#fff;font-family:'Fredoka','Noto Sans Ethiopic',sans-serif;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.screen{padding:6px 20px calc(110px + var(--safe-bot))}
+
+/* top bar */
+.topbar{position:sticky;top:0;background:none;border:0;box-shadow:none;border-radius:0;padding:calc(12px + var(--safe-top)) 20px 8px;justify-content:space-between}
+body[data-s="scramble"] .topbar,body[data-s="memory"] .topbar,body[data-s="verse"] .topbar{display:none}
+.me-btn{width:48px;height:48px;border-radius:50%;overflow:hidden;background:#fff;box-shadow:0 4px 12px rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;flex:none}
+.me-btn img{width:48px;height:48px;object-fit:cover;transform:scale(1.7)}
+.pills{display:flex;gap:8px}
+.pill{height:40px;padding:0 12px;border-radius:20px;background:#fff;box-shadow:0 4px 12px rgba(0,0,0,.08);display:flex;align-items:center;gap:6px;font-size:15px;color:#111}
+.pill svg{width:18px;height:18px;flex:none}
+
+/* lamb */
+.lamb{animation:lbob 1.6s ease-in-out infinite}
+@keyframes lbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.wave{transform-box:view-box;transform-origin:150px 120px;animation:lwave .9s ease-in-out infinite}
+@keyframes lwave{0%,100%{transform:rotate(0)}50%{transform:rotate(-18deg)}}
+.mascot.cheer{animation:cheer .7s}
+.mascot.sad{animation:shake .5s}
+
+/* home */
+.hero{position:relative;height:300px;margin-top:2px}
+.hero h1{margin:0;text-align:center;font-size:84px;line-height:1.05;font-weight:700}
+.hero .mascot{position:absolute;left:50%;top:78px;width:200px;height:220px;margin-left:-100px;cursor:pointer}
+.hero .bubble{left:auto;right:0;bottom:auto;top:222px;max-width:150px;font-size:13px;color:#111;box-shadow:0 6px 16px rgba(0,0,0,.1)}
+.hero .bubble::after{left:auto;right:auto;left:-8px;top:14px;bottom:auto;border:8px solid transparent;border-right-color:#fff;border-left:0}
+.fbtn{position:absolute;top:120px;display:flex;flex-direction:column;align-items:center;gap:4px;animation:ffloat 3s ease-in-out infinite;z-index:2}
+.fbtn.l{left:0}.fbtn.r{right:0;animation-delay:-1.5s}
+.fbtn .c{position:relative;width:58px;height:58px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;justify-content:center}
+.fbtn.l .c{background:radial-gradient(circle at 35% 30%,#FFB8DA,#FF5FA2);box-shadow:0 6px 14px rgba(255,95,162,.35)}
+.fbtn.r .c{background:radial-gradient(circle at 35% 30%,#B9E6FF,#3D8BF5);box-shadow:0 6px 14px rgba(61,139,245,.35)}
+.fbtn .t{padding:1px 10px;border-radius:10px;background:#fff;font-size:12px;color:#111;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.fbtn .dotp{position:absolute;right:-2px;top:-2px;width:14px;height:14px}
+.fbtn .dotp i{position:absolute;inset:0;border-radius:50%;background:#E5484D;border:2px solid #fff}
+.fbtn .dotp i:first-child{border:0;animation:ping 1.4s ease-out infinite}
+body.gift-taken .fbtn .dotp{display:none}
+@keyframes ffloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-8px) rotate(3deg)}}
+@keyframes ping{0%{transform:scale(1);opacity:.7}100%{transform:scale(2.2);opacity:0}}
+.ask{margin:2px 0 4px;text-align:center;font-size:24px}
+.daily{width:100%;border-radius:24px;background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.07);padding:14px 14px 14px 18px;display:flex;align-items:center;gap:12px;text-align:left}
+.daily .k{font-size:12px;color:#8A6A12}.daily .q{font-size:15px;line-height:1.35;color:#111}
+.daily .plus{flex:none;height:40px;padding:0 14px;border-radius:20px;background:#111;color:#fff;display:flex;align-items:center;font-size:15px}
+.pulse{animation:pulseb 1.6s ease-in-out infinite}
+@keyframes pulseb{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+.games{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.game{display:flex;flex-direction:column;align-items:center;gap:6px}
+.game .gi{position:relative;width:84px;height:84px}
+.game .n{position:absolute;left:-12px;top:-14px;z-index:1;font-size:52px;line-height:1;font-weight:700;color:#111;-webkit-text-stroke:3px #fff;paint-order:stroke fill;animation:jig 3s ease-in-out infinite}
+.game .box{position:absolute;inset:0;border-radius:24px;border:3px solid #fff;box-shadow:0 6px 16px rgba(0,0,0,.1);display:flex;align-items:center;justify-content:center}
+.game .nm{font-size:14px;color:#111;text-align:center}
+.game:active .box{transform:scale(.94)}
+@keyframes jig{0%,80%,100%{transform:rotate(0) scale(1)}85%{transform:rotate(-10deg) scale(1.15)}90%{transform:rotate(8deg) scale(1.1)}95%{transform:rotate(-4deg)}}
+.admin{background:#111;border:0;color:#fff}
+
+/* bottom nav: two pills + black centre */
+.tabbar{left:50%;transform:translateX(-50%);height:auto;padding:0 20px calc(18px + var(--safe-bot));background:none;border:0;box-shadow:none;border-radius:0;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+.tabbar>*{pointer-events:auto}
+.npill{display:flex;border:3px solid #111;border-radius:30px;background:#fff}
+.tab{width:52px;height:52px;opacity:1;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0}
+.tab.on{height:52px;margin:0;border:0;background:#FBF6C9;box-shadow:none}
+.tab svg{width:22px;height:22px}
+.tab.mid{width:64px;height:64px;background:#111;animation:pulseb 1.6s ease-in-out infinite}
+.tab.mid.on{background:#111}
+
+/* profile */
+.ptop{display:flex;align-items:center;justify-content:space-between}
+.rbtn{width:48px;height:48px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center}
+.pname{margin:6px 0 0;text-align:center;font-size:56px;line-height:1.1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phero{display:flex;align-items:center;justify-content:space-between}
+.phero .st{width:76px;text-align:center}.phero .st b{display:block;font-size:30px}.phero .st span{font-size:12px;color:#1F2D4D}
+.point{animation:lpoint 1s ease-in-out infinite}
+@keyframes lpoint{0%,100%{transform:translateX(0)}50%{transform:translateX(-6px)}}
+.pstats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;padding:0 8px}
+.pstats div{display:flex;align-items:center;gap:8px;font-size:16px}
+.pstats svg{width:20px;height:20px;flex:none}
+.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.bdg{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:#1F2D4D}
+.bdg i{position:relative;overflow:hidden;width:88px;height:96px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:28px;color:#fff;animation:bfloat 2.6s ease-in-out infinite}
+.bdg i::after{content:"";position:absolute;top:0;bottom:0;width:40%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.6),rgba(255,255,255,0));animation:shine 3s ease-in-out infinite}
+.bdg.off i{filter:grayscale(1);opacity:.45}.bdg.off i::after{display:none}
+@keyframes bfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes shine{0%,60%{transform:translateX(-120%) skewX(-20deg)}100%{transform:translateX(220%) skewX(-20deg)}}
+
+/* leaderboard */
+.btop{position:relative;min-height:150px}
+.btop h1{margin:16px 0 0;text-align:center;font-size:58px;line-height:1.05;font-weight:700}
+.btop p{margin:6px 0 0;text-align:center;font-size:15px;color:#3A4A1A}
+.btop .lamb3{position:absolute;right:-14px;top:70px;width:70px;height:102px;animation:lcheer 1.2s ease-in-out infinite}
+@keyframes lcheer{0%,100%{transform:translateY(0) rotate(6deg)}40%{transform:translateY(-14px) rotate(-2deg)}60%{transform:translateY(0) rotate(6deg) scale(1.04,.96)}}
+.spark{transform-box:fill-box;transform-origin:center;animation:twinkle 1.2s ease-in-out infinite}
+@keyframes twinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:1;transform:scale(1)}}
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:10px}
+.pod{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.pod .pa{width:64px;height:64px;border-radius:50%;background:#fff;border:3px solid #fff;box-shadow:0 6px 16px rgba(0,0,0,.1);display:flex;align-items:center;justify-content:center;font-size:30px}
+.pod.first .pa{width:76px;height:76px;border-color:#111;background:#FFF3C4}
+.pod .pn{font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pod .pb{width:100%;border-radius:18px 18px 0 0;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;transform-origin:bottom;animation:rise .7s cubic-bezier(.3,1.4,.5,1) both}
+.pod .pb b{font-size:34px;line-height:1.1}.pod .pb span{font-size:12px;color:#555}
+.pod.first .pb{background:#111;color:#fff}.pod.first .pb b{color:#FFC93C}.pod.first .pb span{color:#fff}
+.crown{animation:ctilt 1.8s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes ctilt{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+@keyframes rise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.lb{border-radius:20px;background:#fff;box-shadow:none;height:60px;color:#111}
+.lb.me{background:#111;color:#fff;box-shadow:none}
+.av{border-radius:50%;background:#E6F8B8;color:#111}
+
+/* game screens on the light theme */
+.panel{background:#fff;border:0;box-shadow:0 8px 24px rgba(0,0,0,.07);backdrop-filter:none}
+.lbl{color:#8A6A12}
+.bar{background:#fff;border:3px solid #111}
+.bar i{background:linear-gradient(90deg,#E8C97A,#C9A84C)}
+.msg.n{color:#444}
+.slot{background:rgba(0,0,0,.04);border:3px dashed rgba(0,0,0,.25);color:#111}
+.chip,.stat,.word{box-shadow:0 4px 12px rgba(0,0,0,.08);color:#111;background:#fff}
+#scMeta{color:#555!important}
+.sheet{background:#fff;color:#111;border-top:0;box-shadow:0 -10px 30px rgba(0,0,0,.2)}
+.sheet p{color:#333}
+.toast{background:#111;border:0;color:#fff}
+
+/* loading screen */
+.load{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;min-height:100vh;min-height:100dvh;overflow:hidden}
+.load .lg{position:relative;width:150px;height:150px;margin-top:18vh}
+.load .halo{position:absolute;inset:-30px;border-radius:50%;background:conic-gradient(from 0deg,rgba(201,168,76,0) 0deg,rgba(201,168,76,.35) 40deg,rgba(201,168,76,0) 80deg,rgba(201,168,76,0) 180deg,rgba(201,168,76,.35) 220deg,rgba(201,168,76,0) 260deg);animation:spin 8s linear infinite}
+.load .ring{position:absolute;inset:0;border-radius:50%;border:4px solid #C9A84C;animation:ring 3.6s ease-out both}
+.load .disc{position:absolute;inset:0;border-radius:50%;background:#fff;overflow:hidden;box-shadow:0 14px 30px rgba(201,168,76,.35),0 0 0 6px #fff;animation:logoIn 3.6s cubic-bezier(.3,1.4,.5,1) both}
+.load .disc img{width:150px;height:150px;object-fit:cover;transform:scale(1.7)}
+.load h1{margin:34px 0 0;font-size:56px;line-height:1.05;font-weight:700}
+.load .l{display:inline-block;animation:letter 3.6s cubic-bezier(.3,1.5,.5,1) both}
+.load .sub{margin:6px 0 0;font-size:16px;letter-spacing:3px;color:#6B5310;animation:lfade 3.6s ease-out both}
+.load .lw{position:absolute;bottom:150px;left:50%;margin-left:-60px;animation:lambIn 3.6s cubic-bezier(.3,1.3,.5,1) both}
+.load .lw svg{width:120px;height:132px;animation:lbob .8s ease-in-out infinite}
+.load .pg{position:absolute;bottom:70px;left:50px;right:50px;display:flex;flex-direction:column;align-items:center;gap:10px;animation:lfade 3.6s ease-out both}
+.load .track{width:100%;height:14px;border-radius:10px;background:#fff;border:3px solid #111;overflow:hidden}
+.load .fill{height:100%;border-radius:7px;background:linear-gradient(90deg,#E8C97A,#C9A84C);animation:lfill 3.6s ease-in-out both}
+.load .dot{animation:ldot 1s ease-in-out infinite}
+#gateMsg{font-size:15px;text-align:center;line-height:1.5}
+@keyframes logoIn{0%{transform:scale(0) rotate(-180deg);opacity:0}18%{transform:scale(1.15) rotate(10deg);opacity:1}26%,100%{transform:scale(1) rotate(0)}}
+@keyframes ring{0%,15%{transform:scale(.6);opacity:0}30%{opacity:.8}60%,100%{transform:scale(1.6);opacity:0}}
+@keyframes lambIn{0%,25%{transform:translateY(160px);opacity:0}38%{transform:translateY(-18px);opacity:1}46%{transform:translateY(0) scale(1.05,.95)}52%,100%{transform:translateY(0)}}
+@keyframes letter{0%,40%{transform:translateY(30px) scale(.5);opacity:0}52%{transform:translateY(-10px) scale(1.1);opacity:1}60%,100%{transform:translateY(0) scale(1);opacity:1}}
+@keyframes lfade{0%,55%{opacity:0;transform:translateY(8px)}68%,100%{opacity:1;transform:none}}
+@keyframes lfill{0%,20%{width:0}55%{width:62%}70%{width:70%}92%,100%{width:100%}}
+@keyframes ldot{0%,100%{opacity:.2}50%{opacity:1}}
+
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -213,17 +371,18 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 <!-- original mascot: Lami the lamb -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="lamb" viewBox="0 0 200 220">
-    <ellipse cx="100" cy="212" rx="60" ry="8" fill="rgba(0,0,60,.3)"/>
+    <ellipse cx="100" cy="212" rx="60" ry="8" fill="rgba(0,0,0,.12)"/>
     <rect x="62" y="160" width="20" height="46" rx="10" fill="#3B2A4A"/><rect x="118" y="160" width="20" height="46" rx="10" fill="#3B2A4A"/>
-    <g fill="#fff" stroke="#D9E2FF" stroke-width="3">
-      <circle cx="70" cy="140" r="34"/><circle cx="130" cy="140" r="34"/><circle cx="100" cy="160" r="36"/><circle cx="100" cy="120" r="36"/>
-    </g>
+    <g fill="#fff" stroke="#111" stroke-width="4"><circle cx="70" cy="140" r="34"/><circle cx="130" cy="140" r="34"/><circle cx="100" cy="160" r="36"/><circle cx="100" cy="120" r="36"/></g>
+    <g fill="#fff"><circle cx="70" cy="140" r="31"/><circle cx="130" cy="140" r="31"/><circle cx="100" cy="160" r="33"/><circle cx="100" cy="120" r="33"/></g>
     <path d="M70 168 Q100 186 130 168" stroke="#FFC93C" stroke-width="8" fill="none" stroke-linecap="round"/>
     <circle cx="100" cy="182" r="9" fill="#FFC93C" stroke="#C26A00" stroke-width="3"/>
-    <ellipse cx="42" cy="78" rx="22" ry="12" fill="#5B4370" transform="rotate(-25 42 78)"/>
-    <ellipse cx="158" cy="78" rx="22" ry="12" fill="#5B4370" transform="rotate(25 158 78)"/>
-    <ellipse cx="100" cy="88" rx="50" ry="48" fill="#6E5285"/>
-    <g fill="#fff" stroke="#D9E2FF" stroke-width="3"><circle cx="78" cy="42" r="18"/><circle cx="100" cy="34" r="20"/><circle cx="122" cy="42" r="18"/></g>
+    <use href="#lambhead"/>
+  </symbol>
+  <symbol id="lambhead" viewBox="0 0 200 220">
+    <ellipse cx="42" cy="78" rx="22" ry="12" fill="#5B4370" transform="rotate(-25 42 78)"/><ellipse cx="158" cy="78" rx="22" ry="12" fill="#5B4370" transform="rotate(25 158 78)"/>
+    <ellipse cx="100" cy="88" rx="50" ry="48" fill="#6E5285" stroke="#111" stroke-width="4"/>
+    <g fill="#fff" stroke="#111" stroke-width="4"><circle cx="78" cy="42" r="18"/><circle cx="100" cy="34" r="20"/><circle cx="122" cy="42" r="18"/></g>
     <ellipse cx="80" cy="88" rx="13" ry="16" fill="#fff"/><ellipse cx="120" cy="88" rx="13" ry="16" fill="#fff"/>
     <circle cx="83" cy="92" r="8" fill="#1B1030"/><circle cx="123" cy="92" r="8" fill="#1B1030"/>
     <circle cx="86" cy="88" r="3" fill="#fff"/><circle cx="126" cy="88" r="3" fill="#fff"/>
@@ -233,49 +392,101 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 </svg>
 
 <div class="app">
-  <div id="gate" class="center">
-    <img src="/static/images/vent%20logo.png" class="vlogo" alt="Christian Vent" width="96" height="96" style="filter:drop-shadow(0 6px 0 rgba(0,0,0,.35))">
-    <div class="logo toon">ጨዋታዎች<small style="color:var(--brand2);text-shadow:0 2px 0 #000">Christian Vent</small></div>
-    <svg width="130" height="143" class="mascot" style="position:static"><use href="#lamb"/></svg>
-    <div id="gateMsg" class="toon-sm ethi" style="font-size:16px">በመፈተሽ ላይ…</div>
+  <div id="gate" class="load">
+    <div class="lg"><div class="halo"></div><div class="ring"></div>
+      <div class="disc"><img src="/static/images/vent%20logo.png" alt="Christian Vent" width="150" height="150"></div></div>
+    <h1 aria-label="ጨዋታዎች"><span class="toon"><span class="l" aria-hidden="true">ጨ</span><span class="l" aria-hidden="true" style="animation-delay:.08s">ዋ</span><span class="l" aria-hidden="true" style="animation-delay:.16s">ታ</span><span class="l" aria-hidden="true" style="animation-delay:.24s">ዎ</span><span class="l" aria-hidden="true" style="animation-delay:.32s">ች</span></span></h1>
+    <p class="sub">CHRISTIAN VENT</p>
+    <div class="lw"><svg viewBox="0 0 200 220" role="img" aria-label="Lami the lamb"><use href="#lamb"/></svg></div>
+    <div class="pg"><div class="track"><div class="fill"></div></div>
+      <div id="gateMsg">እየተዘጋጀ ነው<span class="dot">.</span><span class="dot" style="animation-delay:.2s">.</span><span class="dot" style="animation-delay:.4s">.</span></div></div>
   </div>
 
   <div id="main" class="hidden" style="display:flex;flex-direction:column;flex:1">
     <div class="topbar">
-      <button class="avatar" data-act="profile" aria-label="መገለጫ"><img src="/static/images/vent%20logo.png" class="vlogo" alt="" width="38" height="38"></button>
-      <button class="res" data-act="gems" aria-label="ዕንቁዎች"><span class="ri">💎</span><span class="plus">+</span><span id="gems">50</span></button>
-      <button class="res" data-act="hearts" aria-label="ሕይወት"><span class="ri">❤️</span><span class="plus">+</span><span id="hearts">5</span></button>
-      <button class="res" id="starRes" data-act="stars" aria-label="ነጥቦች"><span class="ri">⭐</span><span class="pts">0</span></button>
+      <button class="me-btn" data-act="profile" aria-label="መገለጫ"><img src="/static/images/vent%20logo.png" alt="" width="48" height="48"></button>
+      <div class="pills">
+        <button class="pill" data-act="gems" aria-label="ዕንቁዎች"><svg viewBox="0 0 24 24" fill="none" stroke="#2F6BFF" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/></svg><span id="gems">50</span></button>
+        <button class="pill" data-act="hearts" aria-label="ሕይወት"><svg viewBox="0 0 24 24" fill="none" stroke="#E5484D" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/></svg><span id="hearts">5</span></button>
+        <button class="pill" id="starRes" data-act="stars" aria-label="ነጥቦች"><svg viewBox="0 0 24 24" fill="none" stroke="#C98A00" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span class="pts">0</span></button>
+      </div>
     </div>
 
     <!-- HUB -->
     <section id="s-hub" class="screen">
-      <div class="brandrow"><img src="/static/images/vent%20logo.png" class="vlogo" alt=""><b>CHRISTIAN VENT · GAMES</b></div>
       <span class="admin">ADMIN PREVIEW · ነጥቦች አይቀመጡም</span>
-      <div class="stage" id="stage">
-      <div class="side">
-        <button class="badge" data-act="gift"><span class="bc">🎁</span><span class="bl" id="giftLbl">ስጦታ</span></button>
-        <button class="badge" data-act="streak"><span class="bc b">📅</span><span class="bl" id="streakLbl">1/7</span></button>
+      <div class="hero">
+        <h1 aria-label="ሰላም!"><span class="toon"><span class="hopl" aria-hidden="true" style="animation-delay:0.0s">ሰ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.1s">ላ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.2s">ም</span><span class="hopl" aria-hidden="true" style="animation-delay:0.3s">!</span></span></h1>
+        <button class="fbtn l" data-act="gift" aria-label="የዕለቱ ስጦታ"><span class="c"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M12 9v12M3 13h18M12 9c-2-4-6-4-6-1s6 1 6 1c2-4 6-4 6-1s-6 1-6 1"/></svg><span class="dotp"><i></i><i></i></span></span><span class="t" id="giftLbl">ስጦታ</span></button>
+        <button class="fbtn r" data-act="streak" aria-label="የ7 ቀን ሽልማት"><span class="c"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/></svg></span><span class="t" id="streakLbl">1/7</span></button>
+        <svg class="mascot lamb" id="mascot" viewBox="0 0 200 220" role="img" aria-label="Lami the lamb waving">
+          <g class="wave"><g transform="rotate(35 150 120)"><rect x="145" y="56" width="20" height="66" rx="10" fill="#fff" stroke="#111" stroke-width="4"/><rect x="145" y="48" width="20" height="20" rx="8" fill="#3B2A4A"/></g>
+          <g stroke="#111" stroke-width="4" stroke-linecap="round" fill="none"><path d="M186 30 q8 6 6 16"/><path d="M194 20 q12 10 8 26"/></g></g>
+          <use href="#lamb"/>
+          <path d="M86 112 Q100 132 114 112 Z" fill="#1B1030" stroke="#1B1030" stroke-width="4" stroke-linejoin="round"/><ellipse cx="100" cy="121" rx="6" ry="3" fill="#FF8FB8"/>
+        </svg>
+        <div class="bubble" id="bubble">ሰላም! ዛሬ እንጫወት?</div>
       </div>
-        <div class="bubble" id="bubble">ሰላም! ዛሬ እንጫወት? 🙌</div>
-        <svg class="mascot" id="mascot" viewBox="0 0 200 220"><use href="#lamb"/></svg>
-        <div class="hexbtn-wrap"></div>
-        <button class="hexbtn" data-go="scramble" aria-label="ደረጃ 1 ጀምር"><b class="toon">1</b><small class="toon-sm">ጀምር</small></button>
-      </div>
-      <button class="ribbon" data-go="scramble">
-        <span class="tagx">የዕለቱ ፈተና</span>
-        <span style="font-size:40px">🌳</span>
-        <span class="txt">ኢየሱስን ለማየት ዛፍ ላይ የወጣውን ሰው ስም አስተካክል</span>
-        <span class="g3d green" style="height:44px;font-size:16px;padding:0 12px">+50 ⭐</span>
+      <p class="ask toon">ዛሬ ምን እንጫወት?</p>
+      <button class="daily" data-go="scramble">
+        <span style="flex:1;min-width:0"><span class="k" style="display:block">የዕለቱ ፈተና</span><span class="q" style="display:block">ኢየሱስን ለማየት ዛፍ ላይ የወጣውን ሰው ስም አስተካክል</span></span>
+        <span class="plus pulse">+50</span>
       </button>
-      <div class="tiles">
-        <button class="tile" data-go="scramble"><span class="hot">ተወዳጅ</span><span class="ti" style="--a:#FFE38A;--b:#FF9F1C">🔤</span><span class="tn toon-sm">ስሙን አስተካክል</span></button>
-        <button class="tile" data-go="verse"><span class="ti" style="--a:#FFB8DA;--b:#E8307F">📖</span><span class="tn toon-sm">ጥቅሱን አቀናብር</span></button>
-        <button class="tile" data-go="memory"><span class="ti" style="--a:#D6C2FF;--b:#7B4DF0">🃏</span><span class="tn toon-sm">የትውስታ ጨዋታ</span></button>
-        <button class="tile dis" data-act="soon"><span class="lock">🔒</span><span class="ti" style="--a:#B9E6FF;--b:#2C86F0">❓</span><span class="tn toon-sm">እኔ ማን ነኝ?</span></button>
-        <button class="tile dis" data-act="soon"><span class="lock">🔒</span><span class="ti" style="--a:#C8FFB8;--b:#22B92F">🔍</span><span class="tn toon-sm">ቃል ፍለጋ</span></button>
-        <button class="tile dis" data-act="soon"><span class="lock">🔒</span><span class="ti" style="--a:#FFE0B8;--b:#FF7A1C">✏️</span><span class="tn toon-sm">ጥቅሱን ሙላ</span></button>
+      <div class="games">
+        <button class="game" data-go="scramble"><span class="gi"><span class="n">1</span><span class="box" style="background:#FFE38A;transform:rotate(-4deg)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/></svg></span></span><span class="nm">ስሙን አስተካክል</span></button>
+        <button class="game" data-go="verse"><span class="gi"><span class="n" style="animation-delay:-1s">2</span><span class="box" style="background:#FFC2DC;transform:rotate(3deg)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg></span></span><span class="nm">ጥቅሱን አቀናብር</span></button>
+        <button class="game" data-go="memory"><span class="gi"><span class="n" style="animation-delay:-2s">3</span><span class="box" style="background:#D8C8FF;transform:rotate(-3deg)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="11" height="15" rx="2"/><path d="M10 4.5l8.5 2.2a2 2 0 0 1 1.4 2.4l-2.6 10"/></svg></span></span><span class="nm">ትውስታ</span></button>
       </div>
+    </section>
+
+    <!-- PROFILE -->
+    <section id="s-profile" class="screen hidden">
+      <div class="ptop"><button class="rbtn" data-go="hub" aria-label="ተመለስ"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><span class="toon" style="font-size:20px">መገለጫ</span><span style="width:48px"></span></div>
+      <h1 class="pname"><span class="toon" id="pName">…</span></h1>
+      <div class="phero">
+        <div class="st"><b class="toon" id="pStreak">0</b><span>ቀን ተከታታይ</span></div>
+        <svg class="lamb" viewBox="0 0 200 220" width="190" height="209" role="img" aria-label="Lami the lamb winking">
+          <use href="#lamb"/>
+          <ellipse cx="120" cy="90" rx="15" ry="18" fill="#6E5285"/><path d="M109 92 Q120 82 131 92" stroke="#1B1030" stroke-width="5" fill="none" stroke-linecap="round"/>
+          <g class="point"><rect x="6" y="122" width="62" height="22" rx="11" fill="#fff" stroke="#111" stroke-width="4"/><rect x="0" y="120" width="22" height="26" rx="9" fill="#3B2A4A"/></g>
+        </svg>
+        <div class="st"><b class="toon" id="pWeek">0</b><span>የሳምንቱ ነጥብ</span></div>
+      </div>
+      <div class="pstats">
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="#2F6BFF" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/></svg><span><span id="pGems">50</span> ዕንቁ</span></div>
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="#E5484D" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/></svg><span><span id="pHearts">5</span> ሕይወት</span></div>
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="#C98A00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M12 13v4M8 21h8"/></svg><span>ደረጃ <span id="pRank">—</span></span></div>
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9l6 6M15 9l-6 6"/></svg><span><span id="pPlayed">0</span> ጨዋታ</span></div>
+      </div>
+      <div class="toon" style="font-size:17px;padding:0 8px;margin-top:6px">ሽልማቶች · <span class="pts">0</span> ነጥብ</div>
+      <div class="badges">
+        <div class="bdg" id="b7"><i style="background:linear-gradient(180deg,#8EC5FF,#2F6BFF)">7</i><span>7 ቀን</span></div>
+        <div class="bdg" id="b100"><i style="background:linear-gradient(180deg,#FFE38A,#E0A400);animation-delay:-.9s">100</i><span>100 ነጥብ</span></div>
+        <div class="bdg" id="b10"><i style="background:linear-gradient(180deg,#B9A6FF,#6A45E0);animation-delay:-1.8s">10</i><span>10 ጨዋታ</span></div>
+      </div>
+    </section>
+
+    <!-- LEADERBOARD -->
+    <section id="s-board" class="screen hidden">
+      <div class="btop">
+        <svg class="lamb3" viewBox="0 -70 200 290" role="img" aria-label="Lami cheering with a trophy">
+          <path class="spark" d="M52 -60 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4z" fill="#FFC93C"/>
+          <path class="spark" style="animation-delay:-.6s" d="M152 -40 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" fill="#FFC93C"/>
+          <g transform="rotate(12 60 120)"><rect x="50" y="-6" width="20" height="126" rx="10" fill="#fff" stroke="#111" stroke-width="4"/></g>
+          <g transform="rotate(-12 140 120)"><rect x="130" y="-6" width="20" height="126" rx="10" fill="#fff" stroke="#111" stroke-width="4"/></g>
+          <path d="M76 -64 L124 -64 L120 -32 Q100 -12 80 -32 Z" fill="#FFC93C" stroke="#111" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M94 -18 L106 -18 L108 -6 L92 -6 Z" fill="#FFC93C" stroke="#111" stroke-width="4" stroke-linejoin="round"/>
+          <rect x="76" y="-12" width="20" height="18" rx="8" fill="#3B2A4A"/><rect x="104" y="-12" width="20" height="18" rx="8" fill="#3B2A4A"/>
+          <use href="#lamb"/>
+          <ellipse cx="80" cy="90" rx="15" ry="18" fill="#6E5285"/><ellipse cx="120" cy="90" rx="15" ry="18" fill="#6E5285"/>
+          <path d="M70 92 Q80 80 90 92" stroke="#1B1030" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M110 92 Q120 80 130 92" stroke="#1B1030" stroke-width="5" fill="none" stroke-linecap="round"/>
+          <path d="M86 110 Q100 132 114 110 Z" fill="#1B1030" stroke="#1B1030" stroke-width="4" stroke-linejoin="round"/>
+        </svg>
+        <h1 aria-label="ደረጃዎች"><span class="toon"><span class="hopl" aria-hidden="true" style="animation-delay:0.0s">ደ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.1s">ረ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.2s">ጃ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.3s">ዎ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.4s">ች</span></span></h1>
+        <p>ምርጥ ሶስቱ ሜዳሊያ ያገኛሉ</p>
+      </div>
+      <div class="podium" id="podium"></div>
+      <div id="boardList" style="display:flex;flex-direction:column;gap:10px"></div>
     </section>
 
     <!-- SCRAMBLE -->
@@ -340,9 +551,15 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
     </section>
 
     <nav class="tabbar" aria-label="Main">
-      <button class="tab" data-go="results-tab"><span class="te">🏆</span><span class="toon-sm ethi">አሸናፊዎች</span></button>
-      <button class="tab on" data-go="hub"><span class="te">🎮</span><span class="toon-sm ethi">ጨዋታ</span></button>
-      <button class="tab" data-act="soon"><span class="te">🔒</span><span class="toon-sm ethi">በቅርቡ</span></button>
+      <div class="npill">
+        <button class="tab" data-go="profile" aria-label="መገለጫ"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button>
+        <button class="tab" data-act="gift" aria-label="ስጦታ"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M12 9v12M3 13h18M12 9c-2-4-6-4-6-1s6 1 6 1c2-4 6-4 6-1s-6 1-6 1"/></svg></button>
+      </div>
+      <button class="tab mid on" data-go="hub" aria-label="ጨዋታዎች"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="2"/><rect x="14" y="4" width="6" height="6" rx="2"/><rect x="4" y="14" width="6" height="6" rx="2"/><rect x="14" y="14" width="6" height="6" rx="2"/></svg></button>
+      <div class="npill">
+        <button class="tab" data-go="board" aria-label="ደረጃዎች"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8"/></svg></button>
+        <button class="tab" data-act="soon" aria-label="በቅርቡ"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+      </div>
     </nav>
   </div>
 </div>
@@ -352,7 +569,7 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) {
   tg.ready(); tg.expand();
-  try { tg.setHeaderColor('#5FB0FF'); tg.setBackgroundColor('#0E2A9E'); tg.setBottomBarColor && tg.setBottomBarColor('#2A5FE0'); } catch(e){}
+  try { tg.setHeaderColor('#F2EC6B'); tg.setBackgroundColor('#FBF6C9'); tg.setBottomBarColor && tg.setBottomBarColor('#FFFFFF'); } catch(e){}
   // Full screen (Telegram Bot API 8.0+); older clients just stay expanded.
   try { if (tg.isVersionAtLeast && tg.isVersionAtLeast('8.0') && tg.requestFullscreen && !tg.isFullscreen) tg.requestFullscreen(); } catch(e){}
   try { tg.isVersionAtLeast && tg.isVersionAtLeast('7.7') && tg.disableVerticalSwipes(); } catch(e){}
@@ -367,19 +584,6 @@ const shuffle = (a) => { a = a.slice(); for (let i=a.length-1;i>0;i--){const j=M
   for (let i=0;i<14;i++) h+=`<i style="--s:${30+Math.random()*50}px;--c:${cols[i%6]};--d:${4+Math.random()*5}s;left:${Math.random()*100}%;top:${Math.random()*100}%;animation-delay:-${Math.random()*5}s"></i>`;
   $('bg').innerHTML = h; })();
 
-// ---------- hub scene: sunrise hill (replaces the old hex stacks) ----------
-$('stage').insertAdjacentHTML('afterbegin', `<svg class="scene" viewBox="0 0 390 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-  <circle cx="195" cy="150" r="115" fill="#FFE9A8" opacity=".3" class="sunglow"/>
-  <circle cx="195" cy="150" r="90" fill="#FFD45C"/><circle cx="195" cy="150" r="70" fill="#FFE98A"/>
-  <path d="M-200 230 C 60 160 150 170 230 220 C 300 190 360 180 600 200 L600 420 L-200 420 Z" fill="#3FB94A"/>
-  <path d="M-200 290 C 80 240 200 250 600 280 L600 420 L-200 420 Z" fill="#2E9A3C"/>
-  <rect x="296" y="130" width="8" height="60" rx="3" fill="#7A4E12"/>
-  <circle cx="300" cy="126" r="26" fill="#6BDB5E"/><circle cx="282" cy="140" r="18" fill="#57C94C"/><circle cx="318" cy="140" r="18" fill="#57C94C"/>
-  <rect x="191" y="50" width="8" height="46" rx="3" fill="#FFFDF4"/><rect x="178" y="60" width="34" height="8" rx="3" fill="#FFFDF4"/>
-  <g class="dove"><path d="M90 30 q14 -16 28 -4 q12 -12 24 0 q-14 2 -26 14 q-14 -2 -26 -10 Z" fill="#fff"/><path d="M118 32 q4 6 10 6" stroke="#6BDB5E" stroke-width="3" fill="none" stroke-linecap="round"/></g>
-  <g fill="#fff" opacity=".8"><ellipse cx="40" cy="20" rx="34" ry="12"/><ellipse cx="340" cy="40" rx="40" ry="13"/></g>
-</svg>`);
-
 // ---------- mascot reactions ----------
 const CHEER = ['ጎበዝ! 🎉','አሜን! በጣም ጥሩ!','ቀጥል! ⭐','ድንቅ ነው!'], OOPS = ['እንደገና ሞክር 💪','ተቃርበሃል!','አይዞህ!'];
 let bubbleT;
@@ -388,7 +592,7 @@ function haptic(t){
   try{ tg && tg.HapticFeedback.notificationOccurred(t); }catch(e){}
   document.querySelectorAll('section.screen:not(.hidden) .msg').forEach(m => { m.dataset.say = (t==='success'?CHEER:OOPS)[Math.floor(Math.random()*3)]; });
 }
-setTimeout(() => say('ሰላም! ዛሬ እንጫወት? 🙌'), 700);
+
 $('mascot').addEventListener('click', () => { const m=$('mascot'); m.classList.remove('cheer'); void m.offsetWidth; m.classList.add('cheer'); say(CHEER[Math.floor(Math.random()*4)]); });
 
 // ---------- confetti ----------
@@ -419,12 +623,34 @@ async function api(path, body){
     return r.ok && j.success ? j : { success: false, error: j.error || 'error' };
   } catch (e) { return { success: false, error: 'network' }; }
 }
+let prof = {};
 async function loadProfile(){
   const j = await api('profile');
-  if (j.success) { points = j.data.total_points; played = j.data.games_played; document.querySelectorAll('.pts').forEach(e => e.textContent = points.toLocaleString()); }
+  if (j.success) { prof = j.data; points = j.data.total_points; played = j.data.games_played; document.querySelectorAll('.pts').forEach(e => e.textContent = points.toLocaleString()); renderProfile(); }
+}
+function renderProfile(){
+  $('pName').textContent = prof.name || 'Anon';
+  $('pStreak').textContent = streak.days; $('pWeek').textContent = (prof.week_points || 0).toLocaleString();
+  $('pGems').textContent = gems; $('pHearts').textContent = hearts; $('pPlayed').textContent = played;
+  $('pRank').textContent = prof.week_rank ? '#' + prof.week_rank : '—';
+  $('b7').classList.toggle('off', streak.days < 7); $('b100').classList.toggle('off', points < 100); $('b10').classList.toggle('off', played < 10);
+}
+function renderBoard(){
+  $('podium').innerHTML = ''; $('boardList').innerHTML = '<div style="text-align:center;opacity:.7">…</div>';
+  api('leaderboard?scope=weekly').then(j => {
+    if (!j.success) { $('boardList').innerHTML = '<div style="text-align:center">ሰንጠረዡን መጫን አልተቻለም</div>'; return; }
+    const d = j.data, av = r => esc(r.avatar || (r.name || '?')[0]);
+    const pod = (r, cls, h) => r ? `<div class="pod ${cls}">${cls==='first'?'<svg class="crown" width="30" height="22" viewBox="0 0 30 22" aria-hidden="true"><path d="M2 20 L4 4 L10 11 L15 2 L20 11 L26 4 L28 20 Z" fill="#FFC93C" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg>':''}<span class="pa">${av(r)}</span><span class="pn">${esc(r.name)}</span><span class="pb" style="height:${h}px;animation-delay:${cls==='first'?0:cls==='second'?.15:.3}s"><b>${r.rank}</b><span>${r.points.toLocaleString()}</span></span></div>` : '<div></div>';
+    $('podium').innerHTML = pod(d[1], 'second', 96) + pod(d[0], 'first', 130) + pod(d[2], 'third', 76);
+    const rest = d.slice(3), mine = d.find(r => r.me);
+    let html = rest.map(r => `<div class="lb${r.me?' me':''}"><b style="width:24px;font-size:20px">${r.rank}</b><span class="av">${av(r)}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}${r.me?' (እርስዎ)':''}</span><b>${r.points.toLocaleString()}</b></div>`).join('');
+    if (!mine) html += `<div class="lb me"><b style="width:24px;font-size:20px">—</b><span class="av" style="background:#6E5285;color:#fff">${esc((prof.avatar || prof.name || '?')[0])}</span><span style="flex:1">እርስዎ</span><b>${(prof.week_points || 0).toLocaleString()}</b></div>`;
+    $('boardList').innerHTML = d.length ? html : '<div style="text-align:center">እስካሁን ማንም አልተጫወተም — የመጀመሪያው ይሁኑ!</div>';
+  });
 }
 function refreshBar(){ $('gems').textContent = gems; $('hearts').textContent = hearts >= 5 ? 'FULL' : hearts + '/5';
-  $('streakLbl').textContent = Math.min(streak.days,7) + '/7'; $('giftLbl').textContent = store.get('gift') === today ? '✓' : 'ስጦታ'; }
+  $('streakLbl').textContent = Math.min(streak.days,7) + '/7'; $('giftLbl').textContent = store.get('gift') === today ? '✓' : 'ስጦታ';
+  document.body.classList.toggle('gift-taken', store.get('gift') === today); if (prof.name !== undefined) renderProfile(); }
 function toast(t){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 1800); }
 function sheet(html){
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
@@ -434,11 +660,8 @@ function sheet(html){
 }
 const ACTIONS = {
   soon(){ toast('🔒 ይህ ጨዋታ በቅርቡ ይመጣል!'); say('ተጨማሪ ጨዋታዎች በቅርቡ! 🔒'); },
-  stars(){ show('results-tab'); },
-  profile(){ sheet(`<img src="/static/images/vent%20logo.png" class="vlogo" alt="" width="80" height="80" style="margin:0 auto">
-    <h3 class="toon">የእኔ ጨዋታ</h3>
-    <div class="grid3"><div class="stat"><span>ነጥብ</span><b>${points}</b></div><div class="stat"><span>የተጫወቱት</span><b>${played}</b></div><div class="stat"><span>ተከታታይ ቀን</span><b>${streak.days}</b></div></div>
-    <p>ነጥቦችዎ በአገልጋዩ ላይ ተቀምጠዋል፤ በአሸናፊዎች ሰንጠረዥ ላይ በቅጽል ስምዎ ይታያሉ።</p>`); },
+  stars(){ show('board'); },
+  profile(){ show('profile'); },
   gems(){ const s = sheet(`<div class="big">💎</div><h3 class="toon">ዕንቁዎች፡ ${gems}</h3><p>ዕንቁዎች ፍንጭ ለመግዛት ይጠቅማሉ። ፍንጭ ሲጠቀሙ 5 ዕንቁ ይቀንሳል።</p>
       <button class="g3d green ethi" id="freeGems" style="font-size:18px">+20 ነፃ ዕንቁ ውሰድ</button>`);
     s.querySelector('#freeGems').onclick = () => { gems += 20; refreshBar(); bumpEl('gems'); s.remove(); confetti(); toast('💎 +20 ዕንቁ'); }; },
@@ -463,15 +686,18 @@ document.addEventListener('click', (e) => { const a = e.target.closest('[data-ac
 refreshBar();
 
 // ---------- admin gate: the server checks Telegram's signed initData + is_admin ----------
+const INTRO_MS = 3600;   // the loading animation always plays in full before the hub opens
+const introDone = new Promise(r => setTimeout(r, INTRO_MS));
 async function gate(){
   const initData = (tg && tg.initData) || '';
-  if (!initData) { $('gateMsg').textContent = 'ይህን ገጽ ከቴሌግራም ቦት ውስጥ ይክፈቱ።'; return; }
+  if (!initData) { await introDone; $('gateMsg').textContent = 'ይህን ገጽ ከቴሌግራም ቦት ውስጥ ይክፈቱ።'; return; }
   try {
     const r = await fetch('/api/mini-app/games/access', { headers: { 'X-Telegram-Init-Data': initData } });
     const j = await r.json().catch(() => ({}));
-    if (r.ok && j.success) { $('gate').classList.add('hidden'); $('main').classList.remove('hidden'); await loadProfile(); show('hub'); }
-    else $('gateMsg').innerHTML = '<span class="toon" style="font-size:24px">ጨዋታዎች በቅርቡ ይመጣሉ!</span><br><span style="font-size:14px">ይህ ክፍል አሁን ለአስተዳዳሪዎች ብቻ ነው።</span>';
-  } catch (e) { $('gateMsg').textContent = 'መገናኘት አልተቻለም። እንደገና ይሞክሩ።'; }
+    if (r.ok && j.success) { await Promise.all([loadProfile(), introDone]); $('gate').classList.add('hidden'); $('main').classList.remove('hidden'); show('hub'); setTimeout(() => say('ሰላም! ዛሬ እንጫወት?'), 600); return; }
+    await introDone;
+    $('gateMsg').innerHTML = '<span class="toon" style="font-size:22px">ጨዋታዎች በቅርቡ ይመጣሉ!</span><br><span style="font-size:14px">ይህ ክፍል አሁን ለአስተዳዳሪዎች ብቻ ነው።</span>';
+  } catch (e) { await introDone; $('gateMsg').textContent = 'መገናኘት አልተቻለም። እንደገና ይሞክሩ።'; }
 }
 
 // ---------- navigation ----------
@@ -480,12 +706,15 @@ const addPts = (n) => { points = Math.max(0, points + n); document.querySelector
   const r = $('starRes'); r.classList.remove('bump'); void r.offsetWidth; r.classList.add('bump'); };
 function show(name){
   if (name === 'locked') { say('ተጨማሪ ጨዋታዎች በቅርቡ! 🔒'); name = 'hub'; }
-  if (name === 'results-tab') { results(lastGame, 0, 0, 0, 0, 0, true); return; }
+  if (name === 'results-tab') name = 'board';
   clearInterval(timer);
   document.querySelectorAll('section.screen').forEach(s => s.classList.add('hidden'));
   $('s-' + name).classList.remove('hidden');
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', (name==='hub'&&t.dataset.go==='hub')||(name==='results'&&t.dataset.go==='results-tab')));
-  document.querySelector('.tabbar').classList.toggle('hidden', !['hub','results'].includes(name));
+  document.body.dataset.s = name;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.go === name));
+  document.querySelector('.tabbar').classList.toggle('hidden', !['hub','results','profile','board'].includes(name));
+  if (name === 'profile') renderProfile();
+  if (name === 'board') renderBoard();
   window.scrollTo(0,0);
   if (tg && tg.BackButton) { name === 'hub' ? tg.BackButton.hide() : tg.BackButton.show(); }
   if (['scramble','memory','verse'].includes(name)) {
