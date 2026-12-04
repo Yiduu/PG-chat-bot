@@ -72,11 +72,12 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 .badge .bl{position:relative;z-index:1;margin-top:-12px;padding:1px 9px;border-radius:9px;background:#fff;color:var(--ink);font-size:12px;box-shadow:0 2px 0 rgba(0,0,60,.3)}
 @keyframes bob{50%{transform:translateY(-5px)}}
 
-/* stage: hex stacks + mascot */
+/* stage: sunrise hill scene + mascot */
+.scene{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.scene .sunglow{animation:sunglow 3s ease-in-out infinite;transform-origin:195px 150px}
+.scene .dove{animation:sway 4s ease-in-out infinite}
+@keyframes sunglow{50%{opacity:.5;transform:scale(1.06)}}
 .stage{position:relative;height:400px;margin-top:-4px;display:flex;align-items:flex-end;justify-content:center}
-.stack{position:absolute;bottom:96px;display:flex;flex-direction:column-reverse;align-items:center;animation:sway 4s ease-in-out infinite}
-.stack span{display:block;width:var(--w);height:22px;margin-top:-9px;clip-path:polygon(18% 0,82% 0,100% 50%,82% 100%,18% 100%,0 50%);background:linear-gradient(180deg,var(--c) 0 55%,color-mix(in srgb,var(--c),#000 28%) 55%);animation:drop .5s cubic-bezier(.3,1.6,.5,1) both;animation-delay:calc(var(--i)*60ms)}
-.stack span:last-child{height:30px;background:linear-gradient(180deg,color-mix(in srgb,var(--c),#fff 35%) 0 60%,color-mix(in srgb,var(--c),#000 28%) 60%)}
 @keyframes drop{from{transform:translateY(-140px);opacity:0}}
 @keyframes sway{50%{transform:translateY(-4px)}}
 .mascot{position:absolute;left:4px;bottom:28px;width:120px;z-index:3;animation:bob 2.2s ease-in-out infinite;transform-origin:50% 100%}
@@ -366,9 +367,18 @@ const shuffle = (a) => { a = a.slice(); for (let i=a.length-1;i>0;i--){const j=M
   for (let i=0;i<14;i++) h+=`<i style="--s:${30+Math.random()*50}px;--c:${cols[i%6]};--d:${4+Math.random()*5}s;left:${Math.random()*100}%;top:${Math.random()*100}%;animation-delay:-${Math.random()*5}s"></i>`;
   $('bg').innerHTML = h; })();
 
-// ---------- hub hex stacks ----------
-(() => { const stacks=[{x:'54%',w:110,c:['#7B4DF0','#3FD94A','#FF5FA2','#FFC93C','#FF5FA2','#4FB3FF','#FFC93C','#FFC93C','#FFC93C']},{x:'80%',w:90,c:['#3FD94A','#3FD94A','#7B4DF0','#FF5FA2','#FF5FA2','#FF5FA2']},{x:'30%',w:80,c:['#4FB3FF','#FFC93C','#3FD94A','#3FD94A']}];
-  $('stage').insertAdjacentHTML('beforeend', stacks.map((s,n)=>`<div class="stack" style="left:${s.x};transform:translateX(-50%);animation-delay:-${n}s">${s.c.map((c,i)=>`<span style="--w:${s.w}px;--c:${c};--i:${i+n*3}"></span>`).join('')}</div>`).join('')); })();
+// ---------- hub scene: sunrise hill (replaces the old hex stacks) ----------
+$('stage').insertAdjacentHTML('afterbegin', `<svg class="scene" viewBox="0 0 390 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <circle cx="195" cy="150" r="115" fill="#FFE9A8" opacity=".3" class="sunglow"/>
+  <circle cx="195" cy="150" r="90" fill="#FFD45C"/><circle cx="195" cy="150" r="70" fill="#FFE98A"/>
+  <path d="M-200 230 C 60 160 150 170 230 220 C 300 190 360 180 600 200 L600 420 L-200 420 Z" fill="#3FB94A"/>
+  <path d="M-200 290 C 80 240 200 250 600 280 L600 420 L-200 420 Z" fill="#2E9A3C"/>
+  <rect x="296" y="130" width="8" height="60" rx="3" fill="#7A4E12"/>
+  <circle cx="300" cy="126" r="26" fill="#6BDB5E"/><circle cx="282" cy="140" r="18" fill="#57C94C"/><circle cx="318" cy="140" r="18" fill="#57C94C"/>
+  <rect x="191" y="50" width="8" height="46" rx="3" fill="#FFFDF4"/><rect x="178" y="60" width="34" height="8" rx="3" fill="#FFFDF4"/>
+  <g class="dove"><path d="M90 30 q14 -16 28 -4 q12 -12 24 0 q-14 2 -26 14 q-14 -2 -26 -10 Z" fill="#fff"/><path d="M118 32 q4 6 10 6" stroke="#6BDB5E" stroke-width="3" fill="none" stroke-linecap="round"/></g>
+  <g fill="#fff" opacity=".8"><ellipse cx="40" cy="20" rx="34" ry="12"/><ellipse cx="340" cy="40" rx="40" ry="13"/></g>
+</svg>`);
 
 // ---------- mascot reactions ----------
 const CHEER = ['ጎበዝ! 🎉','አሜን! በጣም ጥሩ!','ቀጥል! ⭐','ድንቅ ነው!'], OOPS = ['እንደገና ሞክር 💪','ተቃርበሃል!','አይዞህ!'];
