@@ -44,6 +44,11 @@ textarea:focus,input:focus{outline:none;border-color:#C9A84C}
 .sw.on{background:#1A7F37}.sw.on::after{left:23px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 18px;border-radius:18px;font-size:15px;z-index:9}
 .hidden{display:none!important}
+.ev{border:1px solid #EEE;border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.ev .st{font-size:12px;font-weight:700;padding:3px 10px;border-radius:10px;background:#F2F2F2}
+.ev .st.live{background:#1A7F37;color:#fff}.ev .st.soon{background:#FFE38A}
+.wr{display:flex;align-items:center;gap:8px;font-size:14px}.wr.x{opacity:.45;text-decoration:line-through}
+.f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}.f input{height:42px;border:1px solid #DDD;border-radius:12px;padding:0 12px;font:inherit;font-weight:400}
 </style>
 </head>
 <body>
@@ -89,6 +94,17 @@ textarea:focus,input:focus{outline:none;border-color:#C9A84C}
       </div>
       <p class="muted">Switch a question off to hide it from games without deleting it. Each game picks at random from the questions that are on.</p>
       <div id="list"></div>
+    </section>
+
+    <section class="card">
+      <h2>4 · Competitions 🏆</h2>
+      <p class="muted">During a competition everyone gets the same questions. Each player's best score in each game counts, and ties go to the faster time. Times are Addis Ababa time.</p>
+      <label class="f">Name<input id="evT" maxlength="80" placeholder="የገና ውድድር"></label>
+      <label class="f">Prize (optional)<input id="evP" maxlength="300" placeholder="100 ብር የሞባይል ካርድ"></label>
+      <div class="row" style="gap:8px"><label class="f" style="flex:1">Starts<input type="datetime-local" id="evS"></label><label class="f" style="flex:1">Ends<input type="datetime-local" id="evE"></label></div>
+      <div class="row" style="gap:14px;font-size:14px"><label><input type="checkbox" value="scramble" checked> ስም</label><label><input type="checkbox" value="verse" checked> ጥቅስ</label><label><input type="checkbox" value="memory" checked> ጥንድ</label></div>
+      <button class="btn dark" id="evCreate">Create competition</button>
+      <div id="evList" style="display:flex;flex-direction:column;gap:10px"></div>
     </section>
   </div>
 </div>
@@ -196,7 +212,49 @@ async function load(){
     $('gateMsg').textContent = j.status === 403 ? 'This page is for admins only.' : j.status === 401 ? 'Open this page from the Telegram bot.' : 'Could not load. Try again.'; return; }
   all = j.data; $('gateMsg').classList.add('hidden'); $('app').classList.remove('hidden'); render();
 }
-load();
+// ---- competitions (inputs are Addis time, UTC+3, whatever the phone's zone is)
+const ADDIS = 3 * 3600e3;
+const toUtc = v => v ? new Date(Date.parse(v + ':00Z') - ADDIS).toISOString() : '';
+const fmt = iso => new Date(Date.parse(iso) + ADDIS).toISOString().slice(0, 16).replace('T', ' ');
+let evs = [];
+function renderEvents(){
+  const now = Date.now();
+  $('evList').innerHTML = evs.length ? evs.map(e => {
+    const a = Date.parse(e.starts_at), b = Date.parse(e.ends_at), st = now < a ? 'soon' : now < b ? 'live' : 'done';
+    const ex = new Set(e.excluded);
+    const rows = e.board.map(r => `<div class="wr${r.excluded ? ' x' : ''}"><b style="width:26px">${r.place ? '#' + r.place : '—'}</b><span style="flex:1">${esc(r.avatar)} ${esc(r.name)} · ${r.points} pts · ${r.secs}s</span>
+      ${e.announced ? '' : `<button class="btn light" style="height:32px;font-size:13px" data-ex="${e.id}:${r.uid}">${ex.has(String(r.uid)) ? 'Include' : 'Exclude'}</button>`}</div>`).join('');
+    return `<div class="ev"><div class="row" style="justify-content:space-between;align-items:center"><b>${esc(e.title)}</b><span class="st ${st}">${st === 'live' ? 'LIVE' : st === 'soon' ? 'Upcoming' : e.announced ? 'Announced' : 'Ended'}</span></div>
+      <span class="muted">${fmt(e.starts_at)} → ${fmt(e.ends_at)}${e.prize ? ' · 🎁 ' + esc(e.prize) : ''}</span>
+      ${rows || '<span class="muted">No scores yet.</span>'}
+      <div class="row" style="gap:8px">
+        ${st === 'live' ? `<button class="btn light" data-end="${e.id}">End now</button>` : ''}
+        ${st === 'done' && !e.announced && e.board.length ? `<button class="btn gold" data-ann="${e.id}">Announce winners</button>` : ''}
+        ${!e.board.length ? `<button class="btn light" data-delev="${e.id}">Delete</button>` : ''}
+      </div></div>`;
+  }).join('') : '<span class="muted">No competitions yet.</span>';
+}
+async function loadEvents(){ const j = await api('events'); if (j.success) { evs = j.data; renderEvents(); } }
+$('evCreate').onclick = async () => {
+  const games = [...document.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value);
+  const b = $('evCreate'); b.disabled = true;
+  const j = await api('events', { title: $('evT').value, prize: $('evP').value, starts_at: toUtc($('evS').value), ends_at: toUtc($('evE').value), games });
+  b.disabled = false;
+  if (j.success) { toast('Competition created'); $('evT').value = $('evP').value = ''; loadEvents(); } else toast(j.error);
+};
+$('evList').onclick = async e => {
+  const x = e.target.closest('[data-ex]'), en = e.target.closest('[data-end]'), an = e.target.closest('[data-ann]'), dl = e.target.closest('[data-delev]');
+  let j;
+  if (x) { const [id, user] = x.dataset.ex.split(':'); j = await api('events/update', { id: +id, action: 'exclude', user }); }
+  else if (en) { if (!confirm('End this competition now?')) return; j = await api('events/update', { id: +en.dataset.end, action: 'end_now' }); }
+  else if (dl) { if (!confirm('Delete this competition?')) return; j = await api('events/update', { id: +dl.dataset.delev, action: 'delete' }); }
+  else if (an) { if (!confirm('Post the winners to the channel and message them? This can only be done once.')) return;
+    j = await api('events/announce', { id: +an.dataset.ann });
+    if (j.success) toast(`Posted${j.posted ? '' : ' (channel post failed)'} · ${j.messaged}/${j.winners} winners messaged`); }
+  else return;
+  if (!j.success) toast(j.error); loadEvents();
+};
+load(); loadEvents();
 })();
 </script>
 </body>

@@ -22,6 +22,7 @@ Design rules
 """
 import hashlib
 import json
+from datetime import datetime, timezone
 import os
 import random
 import uuid
@@ -47,6 +48,10 @@ PAIRS = [['ዳንኤል', 'የአንበሶች ጉድጓድ'], ['ኖኅ', 'መር
 MEMORY_PAIRS = 6          # pairs per memory game
 NAME_ROUNDS, VERSE_ROUNDS = 5, 3   # questions per game, picked at random from the bank
 KINDS = ('name', 'verse', 'pair')
+GAME_KIND = {'scramble': 'name', 'verse': 'verse', 'memory': 'pair'}
+GAME_ROUNDS = {'scramble': NAME_ROUNDS, 'verse': VERSE_ROUNDS, 'memory': MEMORY_PAIRS}
+NOW_UTC = "(NOW() AT TIME ZONE 'UTC')"
+PRIZE_PLACES = 3
 
 GAMES = ('scramble', 'memory', 'verse')
 PTS_SCRAMBLE, PTS_SCRAMBLE_HINT = 20, 15
@@ -95,6 +100,20 @@ SCHEMA = [
         created_at TIMESTAMP DEFAULT LOCALTIMESTAMP
     )""",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_game_questions ON game_questions (kind, answer)",
+    """CREATE TABLE IF NOT EXISTS game_events (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        prize TEXT NOT NULL DEFAULT '',
+        starts_at TIMESTAMP NOT NULL,          -- UTC
+        ends_at TIMESTAMP NOT NULL,            -- UTC
+        games TEXT NOT NULL,                   -- JSON list, e.g. ["scramble","verse"]
+        questions TEXT NOT NULL,               -- JSON {game: [question ids]}: the same set for everyone
+        excluded TEXT NOT NULL DEFAULT '[]',   -- JSON list of user ids the admin ruled out of the prizes
+        announced_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT (NOW() AT TIME ZONE 'UTC')
+    )""",
+    "ALTER TABLE game_scores ADD COLUMN IF NOT EXISTS event_id INTEGER",
+    "CREATE INDEX IF NOT EXISTS idx_game_scores_event ON game_scores (event_id, user_id)",
     "CREATE INDEX IF NOT EXISTS idx_game_sessions_user ON game_sessions (user_id, started_at)",
 ]
 
@@ -197,12 +216,32 @@ def score_memory(moves):
     return max(MEMORY_MIN, MEMORY_MAX - (moves - MEMORY_PAIRS) * 2)
 
 
+def event_standings(rows, excluded=()):
+    """rows: best run per (user, game) as dicts {user_id, points, secs}. Event score = sum of each
+    player's best score per game (replaying the same fixed questions cannot farm points); ties go to
+    the faster total time. Excluded players stay on the board but get no prize place."""
+    tot = {}
+    for r in rows:
+        t = tot.setdefault(r['user_id'], [0, 0])
+        t[0] += int(r['points']); t[1] += int(r['secs'] or 0)
+    order = sorted(tot.items(), key=lambda kv: (-kv[1][0], kv[1][1], kv[0]))
+    out, place = [], 0
+    for rank, (uid, (pts, secs)) in enumerate(order, 1):
+        ok = uid not in excluded
+        if ok:
+            place += 1
+        out.append({'user_id': uid, 'rank': rank, 'points': pts, 'secs': secs,
+                    'excluded': not ok, 'place': place if ok else None})
+    return out
+
+
 def _is_str_list(v):
     return isinstance(v, list) and len(v) < 40 and all(x is None or (isinstance(x, str) and len(x) < 40) for x in v)
 
 
 # ------------------------------------------------------------------ routes
-def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_user_cached):
+def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_user_cached,
+             send_message=None, channel_id=None):
     import threading
     public = os.getenv('GAMES_PUBLIC', '').strip().lower() in ('1', 'true', 'yes', 'on')
     _ready = {'ok': False}
@@ -228,6 +267,51 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
     def bank(kind):
         return db_fetch_all("SELECT id, answer, clue, book FROM game_questions WHERE kind=%s AND active "
                             "ORDER BY id", (kind,)) or []
+
+    def event_row(where, params=()):
+        r = db_fetch_one(f"SELECT * FROM game_events WHERE {where} ORDER BY starts_at LIMIT 1", params)
+        if r:
+            r = dict(r)
+            r['games'] = json.loads(r['games']); r['questions'] = json.loads(r['questions'])
+            r['excluded'] = json.loads(r['excluded'] or '[]')
+        return r
+
+    def live_event():
+        return event_row(f"starts_at <= {NOW_UTC} AND ends_at > {NOW_UTC}")
+
+    def rows_by_ids(ids):
+        if not ids:
+            return []
+        rows = db_fetch_all("SELECT id, answer, clue, book FROM game_questions WHERE id = ANY(%s)", (list(ids),)) or []
+        return [dict(r) for r in rows]
+
+    def standings(ev):
+        rows = db_fetch_all("""SELECT DISTINCT ON (user_id, game) user_id, game, points, secs
+                               FROM game_scores WHERE event_id=%s
+                               ORDER BY user_id, game, points DESC, secs ASC""", (ev['id'],)) or []
+        return event_standings([dict(r) for r in rows], set(ev['excluded']))
+
+    def board_rows(ev, uid=None, limit=20):
+        st = standings(ev)
+        users = {}
+        for r in st[:limit] + [x for x in st if x['user_id'] == uid]:
+            if r['user_id'] not in users:
+                users[r['user_id']] = get_user_cached(r['user_id']) or {}
+        out = []
+        for r in st:
+            if r['rank'] > limit and r['user_id'] != uid:
+                continue
+            u = users.get(r['user_id'], {})
+            out.append({'rank': r['rank'], 'place': r['place'], 'excluded': r['excluded'],
+                        'name': public_name(r['user_id'], u), 'avatar': u.get('avatar_emoji') or '',
+                        'points': r['points'], 'secs': r['secs'], 'me': r['user_id'] == uid,
+                        'uid': r['user_id']})
+        return out
+
+    def event_public(ev):
+        return {'id': ev['id'], 'title': ev['title'], 'prize': ev['prize'], 'games': ev['games'],
+                'starts_at': ev['starts_at'].isoformat() + 'Z', 'ends_at': ev['ends_at'].isoformat() + 'Z',
+                'announced': ev['announced_at'] is not None}
 
     def scrambled(seq):
         out = seq[:]
@@ -303,31 +387,38 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             return bad('Too many games today. Come back tomorrow!', 429)
 
         questions, picked, answers, pairs = [], [], [], []
+        ev = live_event()
+        ev = ev if ev and game in ev['games'] else None
+        if ev:                                    # same questions for everyone, shuffled order
+            rows = rows_by_ids(ev['questions'].get(game, []))
+            random.shuffle(rows)
+        else:
+            pool = bank(GAME_KIND[game])
+            rows = random.sample(pool, min(GAME_ROUNDS[game], len(pool)))
         if game == 'scramble':
-            rows = bank('name')
-            for r in random.sample(rows, min(NAME_ROUNDS, len(rows))):
+            for r in rows:
                 ans = name_letters(r['answer'])
                 picked.append(r['id']); answers.append(ans)
                 questions.append({'letters': scrambled(ans), 'clue': r['clue'], 'book': r['book']})
         elif game == 'verse':
-            rows = bank('verse')
-            for r in random.sample(rows, min(VERSE_ROUNDS, len(rows))):
+            for r in rows:
                 ans = verse_words(r['answer'])
                 picked.append(r['id']); answers.append(ans)
                 questions.append({'ref': r['clue'], 'words': scrambled(ans)})
         else:
-            rows = bank('pair')
             if len(rows) < MEMORY_PAIRS:
                 rows = [{'id': -i, 'answer': a, 'clue': b} for i, (a, b) in enumerate(PAIRS, 1)]
-            pairs = [[str(r['id']), r['answer'], r['clue']] for r in random.sample(rows, MEMORY_PAIRS)]
+            pairs = [[str(r['id']), r['answer'], r['clue']] for r in rows[:MEMORY_PAIRS]]
         if game != 'memory' and not questions:
             return bad('No questions yet. Ask an admin to add some.', 503)
 
         sid = uuid.uuid4().hex
-        payload = {'picked': picked, 'answers': answers, 'solved': {}, 'hinted': [], 'tries': {}}
+        payload = {'picked': picked, 'answers': answers, 'solved': {}, 'hinted': [], 'tries': {},
+                   'event_id': ev['id'] if ev else None}
         db_execute("INSERT INTO game_sessions (session_id, user_id, game, payload) VALUES (%s,%s,%s,%s)",
                    (sid, uid, game, json.dumps(payload)))
-        return jsonify({'success': True, 'session_id': sid, 'questions': questions, 'pairs': pairs})
+        return jsonify({'success': True, 'session_id': sid, 'questions': questions, 'pairs': pairs,
+                        'event': ev['title'] if ev else None})
 
     def read_round(uid, body):
         """Shared by /check and /hint: returns (sess, payload, q, error_response)."""
@@ -428,9 +519,9 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
 
         profile_row(uid)
         if pts:
-            db_execute(f"INSERT INTO game_scores (user_id, game, points, correct, total, secs, week_start) "
-                       f"VALUES (%s,%s,%s,%s,%s,%s,{WEEK_START_SQL})",
-                       (uid, game, pts, correct, total, elapsed))
+            db_execute(f"INSERT INTO game_scores (user_id, game, points, correct, total, secs, week_start, event_id) "
+                       f"VALUES (%s,%s,%s,%s,%s,%s,{WEEK_START_SQL},%s)",
+                       (uid, game, pts, correct, total, elapsed, p.get('event_id')))
         db_execute("UPDATE game_profiles SET total_points = total_points + %s, games_played = games_played + 1 "
                    "WHERE user_id=%s", (pts, uid))
         return jsonify({'success': True, 'points': pts, 'correct': correct, 'total': total,
@@ -529,5 +620,143 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         else:
             return bad('Nothing to change')
         return jsonify({'success': True})
+
+    # ---------------- events (occasional competitions with a prize)
+    @app.route('/api/mini-app/games/event', methods=['GET'])
+    def games_event():
+        """The live event, else the next upcoming one, else the latest finished one (for 7 days)."""
+        uid, err = who()
+        if err:
+            return err
+        ev = (live_event() or event_row(f"starts_at > {NOW_UTC}") or
+              event_row(f"ends_at <= {NOW_UTC} AND ends_at > {NOW_UTC} - interval '7 days' "
+                        f"ORDER BY ends_at DESC, starts_at"))
+        if not ev:
+            return jsonify({'success': True, 'data': None})
+        me = next((r for r in board_rows(ev, uid, limit=0) if r['me']), None)
+        out = event_public(ev)
+        out['me'] = {'rank': me['rank'], 'points': me['points']} if me else None
+        return jsonify({'success': True, 'data': out})
+
+    @app.route('/api/mini-app/games/event/board', methods=['GET'])
+    def games_event_board():
+        uid, err = who()
+        if err:
+            return err
+        ev = event_row("id=%s", (request.args.get('id', type=int),))
+        if not ev:
+            return bad('No such event', 404)
+        rows = [{k: v for k, v in r.items() if k != 'uid'} for r in board_rows(ev, uid)]
+        return jsonify({'success': True, 'event': event_public(ev), 'data': rows})
+
+    def parse_utc(v):
+        try:
+            return datetime.fromisoformat(str(v).replace('Z', '+00:00')).astimezone(timezone.utc).replace(tzinfo=None)
+        except Exception:
+            return None
+
+    @app.route('/api/mini-app/games/admin/events', methods=['GET', 'POST'])
+    def games_admin_events():
+        uid, err = admin()
+        if err:
+            return err
+        if request.method == 'GET':
+            rows = db_fetch_all("SELECT id FROM game_events ORDER BY starts_at DESC LIMIT 30") or []
+            out = []
+            for r in rows:
+                ev = event_row("id=%s", (r['id'],))
+                d = event_public(ev)
+                d['excluded'] = ev['excluded']
+                d['board'] = board_rows(ev, limit=10)
+                d['counts'] = {g: len(ev['questions'].get(g, [])) for g in ev['games']}
+                out.append(d)
+            return jsonify({'success': True, 'data': out})
+        body = request.get_json(silent=True) or {}
+        title = str(body.get('title') or '').strip()[:80]
+        prize = str(body.get('prize') or '').strip()[:300]
+        start, end = parse_utc(body.get('starts_at')), parse_utc(body.get('ends_at'))
+        games = [g for g in (body.get('games') or []) if g in GAME_KIND]
+        if not title or not start or not end or not games:
+            return bad('Fill in the name, start, end and at least one game')
+        if end <= start:
+            return bad('The end must be after the start')
+        if db_fetch_one("SELECT id FROM game_events WHERE starts_at < %s AND ends_at > %s", (end, start)):
+            return bad('Another event is already running at that time')
+        questions = {}
+        for g in games:
+            pool = bank(GAME_KIND[g])
+            if len(pool) < GAME_ROUNDS[g]:
+                return bad(f'Not enough questions switched on for {g}: need {GAME_ROUNDS[g]}, have {len(pool)}')
+            questions[g] = [r['id'] for r in random.sample(pool, GAME_ROUNDS[g])]
+        db_execute("INSERT INTO game_events (title, prize, starts_at, ends_at, games, questions) "
+                   "VALUES (%s,%s,%s,%s,%s,%s)", (title, prize, start, end, json.dumps(games), json.dumps(questions)))
+        return jsonify({'success': True})
+
+    @app.route('/api/mini-app/games/admin/events/update', methods=['POST'])
+    def games_admin_event_update():
+        uid, err = admin()
+        if err:
+            return err
+        body = request.get_json(silent=True) or {}
+        ev = event_row("id=%s", (body.get('id') if isinstance(body.get('id'), int) else -1,))
+        if not ev:
+            return bad('No such event', 404)
+        act = body.get('action')
+        if act == 'end_now':
+            db_execute(f"UPDATE game_events SET ends_at = LEAST(ends_at, {NOW_UTC}) WHERE id=%s", (ev['id'],))
+        elif act == 'delete':
+            if db_fetch_one("SELECT 1 AS x FROM game_scores WHERE event_id=%s LIMIT 1", (ev['id'],)):
+                return bad('People already played this event. End it instead of deleting it.')
+            db_execute("DELETE FROM game_events WHERE id=%s", (ev['id'],))
+        elif act == 'exclude' and str(body.get('user', '')).isdigit():
+            ex = set(ev['excluded'])
+            ex.symmetric_difference_update({str(body['user'])})   # tap again to include again
+            db_execute("UPDATE game_events SET excluded=%s WHERE id=%s", (json.dumps(sorted(ex)), ev['id']))
+        else:
+            return bad('Unknown action')
+        return jsonify({'success': True})
+
+    @app.route('/api/mini-app/games/admin/events/announce', methods=['POST'])
+    def games_admin_event_announce():
+        """Posts the top places to the channel and messages each winner. Only once, only after it ended."""
+        uid, err = admin()
+        if err:
+            return err
+        body = request.get_json(silent=True) or {}
+        ev = event_row(f"id=%s AND ends_at <= {NOW_UTC}", (body.get('id') if isinstance(body.get('id'), int) else -1,))
+        if not ev:
+            return bad('Event not found or not finished yet')
+        if ev['announced_at']:
+            return bad('Winners were already announced')
+        if not send_message:
+            return bad('Announcing is not set up on this server', 500)
+        winners = [r for r in board_rows(ev, limit=50) if r['place'] and r['place'] <= PRIZE_PLACES]
+        if not winners:
+            return bad('Nobody has scored in this event yet')
+        claimed = db_fetch_one(f"UPDATE game_events SET announced_at = {NOW_UTC} WHERE id=%s AND announced_at IS NULL "
+                               f"RETURNING id", (ev['id'],))
+        if not claimed:
+            return bad('Winners were already announced')
+        medal = {1: '🥇', 2: '🥈', 3: '🥉'}
+        esc = lambda t: str(t).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+        lines = [f"🏆 <b>{esc(ev['title'])}</b> — አሸናፊዎች!", ""]
+        lines += [f"{medal[w['place']]} {esc(w['avatar'])} {esc(w['name'])} — {w['points']} ነጥብ" for w in winners]
+        if ev['prize']:
+            lines += ["", f"🎁 ሽልማት: {esc(ev['prize'])}"]
+        lines += ["", "ለተሳተፋችሁ ሁሉ እናመሰግናለን! 🙏"]
+        posted = bool(channel_id) and bool((send_message(channel_id, "\n".join(lines)) or {}).get('ok'))
+        dm_ok = 0
+        for w in winners:
+            r = send_message(w['uid'], f"🎉 እንኳን ደስ አለዎት! በ<b>{esc(ev['title'])}</b> {medal[w['place']]} "
+                                       f"{w['place']}ኛ ወጥተዋል ({w['points']} ነጥብ)።\n\n"
+                                       f"🎁 {esc(ev['prize']) or 'ሽልማት'}\nአስተዳዳሪው ሽልማቱን ለመስጠት በዚህ ቦት በኩል ያገኝዎታል።")
+            dm_ok += bool((r or {}).get('ok'))
+        admins = db_fetch_all("SELECT user_id FROM users WHERE is_admin = TRUE") or []
+        note = [f"🏆 {esc(ev['title'])} winners (to give prizes):"]
+        note += [f"{medal[w['place']]} {esc(w['name'])} — {w['points']} pts — "
+                 f"<a href=\"tg://user?id={w['uid']}\">open chat</a> · id <code>{w['uid']}</code>" for w in winners]
+        for a in admins:
+            send_message(a['user_id'], "\n".join(note))
+        return jsonify({'success': True, 'posted': posted, 'messaged': dm_ok, 'winners': len(winners)})
 
     return app

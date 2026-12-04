@@ -23134,7 +23134,8 @@ def games_admin_page():
 
 # Game scoring, hints, weekly leaderboard (admin-only unless GAMES_PUBLIC=1). See games_backend.py.
 import games_backend
-games_backend.register(flask_app, db_execute, db_fetch_one, db_fetch_all, _verified_user, get_user_cached)
+games_backend.register(flask_app, db_execute, db_fetch_one, db_fetch_all, _verified_user, get_user_cached,
+                       send_message=send_telegram_message_sync, channel_id=CHANNEL_ID)
 
 
 def _mod_plain(msg):

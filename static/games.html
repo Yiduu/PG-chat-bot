@@ -256,6 +256,9 @@ body.gift-taken .fbtn .dotp{display:none}
 @keyframes ffloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-8px) rotate(3deg)}}
 @keyframes ping{0%{transform:scale(1);opacity:.7}100%{transform:scale(2.2);opacity:0}}
 .ask{margin:2px 0 4px;text-align:center;font-size:24px}
+.evb{width:100%;border-radius:24px;background:linear-gradient(135deg,#FFE38A,#C9A84C);box-shadow:0 8px 24px rgba(201,168,76,.35);padding:14px 16px;display:flex;align-items:center;gap:12px;text-align:left;border:3px solid #111}
+.evb .t{font-size:16px;color:#111}.evb .s{font-size:13px;color:#3B2A08}.evb .cd{flex:none;background:#111;color:#fff;border-radius:16px;padding:6px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+.btabs{display:flex;gap:6px;background:#fff;border-radius:22px;padding:4px;margin:0 0 12px}.btabs button{flex:1;height:38px;border:0;border-radius:18px;background:none;font:inherit;font-weight:700;font-size:14px}.btabs button.on{background:#111;color:#fff}
 .daily{width:100%;border-radius:24px;background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.07);padding:14px 14px 14px 18px;display:flex;align-items:center;gap:12px;text-align:left}
 .daily .k{font-size:12px;color:#8A6A12}.daily .q{font-size:15px;line-height:1.35;color:#111}
 .daily .plus{flex:none;height:40px;padding:0 14px;border-radius:20px;background:#111;color:#fff;display:flex;align-items:center;font-size:15px}
@@ -431,6 +434,7 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
         <div class="bubble" id="bubble">ሰላም! ዛሬ እንጫወት?</div>
       </div>
       <p class="ask toon">ዛሬ ምን እንጫወት?</p>
+      <button class="evb hidden" id="evBanner" data-act="event"><span style="font-size:30px">🏆</span><span style="flex:1;min-width:0"><span class="t" style="display:block" id="evTitle"></span><span class="s" style="display:block" id="evSub"></span></span><span class="cd" id="evCd"></span></button>
       <button class="daily" data-go="scramble">
         <span style="flex:1;min-width:0"><span class="k" style="display:block">የዕለቱ ፈተና</span><span class="q" style="display:block" id="dailyQ">ኢየሱስን ለማየት ዛፍ ላይ የወጣውን ሰው ስም አስተካክል</span></span>
         <span class="plus pulse">+50</span>
@@ -488,6 +492,7 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
         <h1 aria-label="ደረጃዎች"><span class="toon"><span class="hopl" aria-hidden="true" style="animation-delay:0.0s">ደ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.1s">ረ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.2s">ጃ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.3s">ዎ</span><span class="hopl" aria-hidden="true" style="animation-delay:0.4s">ች</span></span></h1>
         <p>ምርጥ ሶስቱ ሜዳሊያ ያገኛሉ</p>
       </div>
+      <div class="btabs hidden" id="bTabs"><button class="on" data-b="week">ይህ ሳምንት</button><button data-b="event" id="bEvBtn">🏆 ውድድር</button></div>
       <div class="podium" id="podium"></div>
       <div id="boardList" style="display:flex;flex-direction:column;gap:10px"></div>
     </section>
@@ -649,19 +654,33 @@ function renderProfile(){
   $('pRank').textContent = prof.week_rank ? '#' + prof.week_rank : '—';
   $('b7').classList.toggle('off', streak.days < 7); $('b100').classList.toggle('off', points < 100); $('b10').classList.toggle('off', played < 10);
 }
+let EV = null, boardTab = 'week';
+function fmtLeft(ms){ if (ms <= 0) return 'ተጠናቋል'; const s = Math.floor(ms/1000), d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60);
+  return d ? `${d}ቀ ${h}ሰ` : h ? `${h}ሰ ${m}ደ` : `${m}ደ ${s%60}ሰ`; }
+function evState(){ if (!EV) return null; const n = Date.now(), a = Date.parse(EV.starts_at), b = Date.parse(EV.ends_at);
+  return n < a ? ['soon', a - n] : n < b ? ['live', b - n] : ['done', 0]; }
+function tickEvent(){ const st = evState(); if (!st) return; const [k, ms] = st;
+  $('evSub').textContent = (k === 'soon' ? 'በቅርቡ ይጀምራል · ' : k === 'live' ? 'አሁን እየተካሄደ · ' : 'ተጠናቋል · ') + (EV.prize ? '🎁 ' + EV.prize : '') + (EV.me ? ` · እርስዎ #${EV.me.rank}` : '');
+  $('evCd').textContent = k === 'done' ? (EV.announced ? 'ውጤት ✓' : 'ውጤት በቅርቡ') : fmtLeft(ms); }
+function loadEvent(){ api('event').then(j => { EV = j.success ? j.data : null; $('evBanner').classList.toggle('hidden', !EV); $('bTabs').classList.toggle('hidden', !EV);
+  if (!EV) return; $('evTitle').textContent = EV.title; tickEvent(); }); }
+setInterval(tickEvent, 1000);
 function renderBoard(){
   $('podium').innerHTML = ''; $('boardList').innerHTML = '<div style="text-align:center;opacity:.7">…</div>';
-  api('leaderboard?scope=weekly').then(j => {
+  const evMode = EV && boardTab === 'event';
+  api(evMode ? 'event/board?id=' + EV.id : 'leaderboard?scope=weekly').then(j => {
     if (!j.success) { $('boardList').innerHTML = '<div style="text-align:center">ሰንጠረዡን መጫን አልተቻለም</div>'; return; }
     const d = j.data, av = r => esc(r.avatar || (r.name || '?')[0]);
     const pod = (r, cls, h) => r ? `<div class="pod ${cls}">${cls==='first'?'<svg class="crown" width="30" height="22" viewBox="0 0 30 22" aria-hidden="true"><path d="M2 20 L4 4 L10 11 L15 2 L20 11 L26 4 L28 20 Z" fill="#FFC93C" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg>':''}<span class="pa">${av(r)}</span><span class="pn">${esc(r.name)}</span><span class="pb" style="height:${h}px;animation-delay:${cls==='first'?0:cls==='second'?.15:.3}s"><b>${r.rank}</b><span>${r.points.toLocaleString()}</span></span></div>` : '<div></div>';
     $('podium').innerHTML = pod(d[1], 'second', 96) + pod(d[0], 'first', 130) + pod(d[2], 'third', 76);
     const rest = d.slice(3), mine = d.find(r => r.me);
     let html = rest.map(r => `<div class="lb${r.me?' me':''}"><b style="width:24px;font-size:20px">${r.rank}</b><span class="av">${av(r)}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}${r.me?' (እርስዎ)':''}</span><b>${r.points.toLocaleString()}</b></div>`).join('');
-    if (!mine) html += `<div class="lb me"><b style="width:24px;font-size:20px">—</b><span class="av" style="background:#6E5285;color:#fff">${esc((prof.avatar || prof.name || '?')[0])}</span><span style="flex:1">እርስዎ</span><b>${(prof.week_points || 0).toLocaleString()}</b></div>`;
+    if (!mine && !evMode) html += `<div class="lb me"><b style="width:24px;font-size:20px">—</b><span class="av" style="background:#6E5285;color:#fff">${esc((prof.avatar || prof.name || '?')[0])}</span><span style="flex:1">እርስዎ</span><b>${(prof.week_points || 0).toLocaleString()}</b></div>`;
     $('boardList').innerHTML = d.length ? html : '<div style="text-align:center">እስካሁን ማንም አልተጫወተም — የመጀመሪያው ይሁኑ!</div>';
   });
 }
+function syncTabs(){ document.querySelectorAll('#bTabs button').forEach(b => b.classList.toggle('on', b.dataset.b === boardTab)); }
+document.addEventListener('click', e => { const b = e.target.closest('#bTabs [data-b]'); if (!b) return; boardTab = b.dataset.b; syncTabs(); renderBoard(); });
 function refreshBar(){ $('gems').textContent = gems; $('hearts').textContent = hearts >= 5 ? 'FULL' : hearts + '/5';
   $('streakLbl').textContent = Math.min(streak.days,7) + '/7'; $('giftLbl').textContent = store.get('gift') === today ? '✓' : 'ስጦታ';
   document.body.classList.toggle('gift-taken', store.get('gift') === today); if (prof.name !== undefined) renderProfile(); }
@@ -675,6 +694,7 @@ function sheet(html){
 const ACTIONS = {
   soon(){ toast('🔒 ይህ ጨዋታ በቅርቡ ይመጣል!'); say('ተጨማሪ ጨዋታዎች በቅርቡ! 🔒'); },
   stars(){ show('board'); },
+  event(){ boardTab = 'event'; syncTabs(); show('board'); },
   profile(){ show('profile'); },
   gems(){ const s = sheet(`<div class="big">💎</div><h3 class="toon">ዕንቁዎች፡ ${gems}</h3><p>ዕንቁዎች ፍንጭ ለመግዛት ይጠቅማሉ። ፍንጭ ሲጠቀሙ 5 ዕንቁ ይቀንሳል።</p>
       <button class="g3d green ethi" id="freeGems" style="font-size:18px">+20 ነፃ ዕንቁ ውሰድ</button>`);
@@ -709,6 +729,7 @@ async function gate(){
     const r = await fetch('/api/mini-app/games/access', { headers: { 'X-Telegram-Init-Data': initData } });
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.success) { if (j.can_edit) $('qAdmin').classList.remove('hidden');
+      loadEvent();
       api('daily').then(d => { if (d.success && d.data) $('dailyQ').textContent = d.data.clue; });
       await Promise.all([loadProfile(), introDone]); $('gate').classList.add('hidden'); $('main').classList.remove('hidden'); show('hub'); setTimeout(() => say('ሰላም! ዛሬ እንጫወት?'), 600); return; }
     await introDone;
@@ -783,7 +804,7 @@ $('rAgain').onclick = () => show(lastGame);
 // Questions come from the server (/games/start) WITHOUT answers; the server checks every round.
 const Scramble = {
   async start(){
-    const j = await api('start', { game: 'scramble' }); if (!j.success) return false;
+    const j = await api('start', { game: 'scramble' }); if (!j.success) return false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
     this.sid = j.session_id; this.Q = j.questions;
     this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = startClock($('scTime')); this.load();
   },
@@ -844,7 +865,7 @@ const PAIRS = [
 ];
 const Memory = {
   async start(){
-    const j = await api('start', { game: 'memory' }); if (!j.success) return false;
+    const j = await api('start', { game: 'memory' }); if (!j.success) return false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
     this.sid = j.session_id; this.pairs = (j.pairs && j.pairs.length) ? j.pairs : PAIRS;
     this.cards = shuffle(this.pairs.flatMap(p => [{k:p[0],t:p[1],kind:'P'},{k:p[0],t:p[2],kind:'S'}]));
     this.up = []; this.matched = []; this.moves = 0; this.lock = false; this.elapsed = startClock($('mTime')); this.render();
@@ -878,7 +899,7 @@ $('mGrid').onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) Mem
 // ---------- 3. Verse puzzle ----------
 const Verse = {
   async start(){
-    const j = await api('start', { game: 'verse' }); if (!j.success) return false;
+    const j = await api('start', { game: 'verse' }); if (!j.success) return false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
     this.sid = j.session_id; this.Q = j.questions;
     this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = (() => { const s = Date.now(); return () => Math.round((Date.now()-s)/1000); })(); this.load();
   },
