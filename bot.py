@@ -23126,6 +23126,12 @@ def games_page():
     return send_from_directory(flask_app.static_folder, 'games.html')
 
 
+@flask_app.route('/games/admin')
+def games_admin_page():
+    # static page; every API call it makes is checked server-side for is_admin
+    return send_from_directory(flask_app.static_folder, 'games-admin.html')
+
+
 # Game scoring, hints, weekly leaderboard (admin-only unless GAMES_PUBLIC=1). See games_backend.py.
 import games_backend
 games_backend.register(flask_app, db_execute, db_fetch_one, db_fetch_all, _verified_user, get_user_cached)
