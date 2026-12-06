@@ -50,6 +50,15 @@ NAME_ROUNDS, VERSE_ROUNDS = 5, 3   # questions per game, picked at random from t
 KINDS = ('name', 'verse', 'pair')
 GAME_KIND = {'scramble': 'name', 'verse': 'verse', 'memory': 'pair'}
 GAME_ROUNDS = {'scramble': NAME_ROUNDS, 'verse': VERSE_ROUNDS, 'memory': MEMORY_PAIRS}
+LEVELS = ('easy', 'medium', 'hard')
+LEVEL_WORDS = {'easy': 'easy', 'ቀላል': 'easy', 'medium': 'medium', 'መካከለኛ': 'medium', 'hard': 'hard', 'ከባድ': 'hard'}
+LEVEL_MULT = {'easy': 1.0, 'medium': 1.5, 'hard': 2.0}      # points multiplier
+LEVEL_PAIRS = {'easy': 4, 'medium': 6, 'hard': 8}           # memory cards: pairs per level
+NEXT_LEVELS = {'easy': ('medium', 'hard'), 'medium': ('easy', 'hard'), 'hard': ('medium', 'easy')}
+
+
+def rounds(game, level):
+    return LEVEL_PAIRS[level] if game == 'memory' else GAME_ROUNDS[game]
 NOW_UTC = "(NOW() AT TIME ZONE 'UTC')"
 PRIZE_PLACES = 3
 
@@ -119,6 +128,8 @@ SCHEMA = [
     # one attempt per game per competition, enforced by the database itself
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_game_sessions_event ON game_sessions (user_id, game, event_id) "
     "WHERE event_id IS NOT NULL",
+    "ALTER TABLE game_questions ADD COLUMN IF NOT EXISTS level TEXT",
+    "ALTER TABLE game_events ADD COLUMN IF NOT EXISTS level TEXT NOT NULL DEFAULT 'medium'",
 ]
 
 WEEK_START_SQL = "date_trunc('week', LOCALTIMESTAMP)::date"
@@ -153,13 +164,42 @@ def verse_words(text):
 KIND_WORDS = {'name': 'name', 'ስም': 'name', 'verse': 'verse', 'ጥቅስ': 'verse', 'pair': 'pair', 'ጥንድ': 'pair'}
 
 
+def auto_level(kind, answer, clue=''):
+    """A fair first guess when nobody chose a level: longer names / verses are harder."""
+    if kind == 'name':
+        n = len(name_letters(answer)); return 'easy' if n <= 4 else 'medium' if n <= 6 else 'hard'
+    if kind == 'verse':
+        n = len(verse_words(answer)); return 'easy' if n <= 7 else 'medium' if n <= 11 else 'hard'
+    n = len(str(clue)); return 'easy' if n <= 12 else 'medium' if n <= 20 else 'hard'
+
+
+def validate_item(kind, answer, clue, book):
+    """Returns a short reason when the question is not usable, else None."""
+    if kind == 'name':
+        if not 2 <= len(name_letters(answer)) <= 10:
+            return 'Name must be 2 to 10 letters'
+        if answer in clue:
+            return 'The clue gives the name away'
+    elif kind == 'verse':
+        w = verse_words(answer)
+        if not 3 <= len(w) <= 16 or any(len(x) > 38 for x in w):
+            return 'Verse must be 3 to 16 words'
+    else:
+        if not answer or not clue or len(answer) > 20 or len(clue) > 30:
+            return 'Keep the name under 20 and the story under 30 characters'
+    if not clue or len(clue) > 200:
+        return 'Clue/reference is empty or too long'
+    return None
+
+
 def parse_bulk(text):
     """Parse pasted lines like
-         NAME  | ዘኬዎስ | ኢየሱስን ለማየት በሾላ ዛፍ ላይ የወጣ ቀራጭ። | ሉቃስ
-         VERSE | መዝሙር 23፥1 | እግዚአብሔር እረኛዬ ነው፤ የሚያሳጣኝም የለም።
-         PAIR  | ዳንኤል | የአንበሶች ጉድጓድ
+         NAME  | easy | ዘኬዎስ | ኢየሱስን ለማየት በሾላ ዛፍ ላይ የወጣ ቀራጭ። | ሉቃስ
+         VERSE | medium | መዝሙር 23፥1 | እግዚአብሔር እረኛዬ ነው፤ የሚያሳጣኝም የለም።
+         PAIR  | hard | ዳንኤል | የአንበሶች ጉድጓድ
+    The level (easy | medium | hard, or ቀላል | መካከለኛ | ከባድ) is optional: without it a level is guessed.
     Blank lines, '#' comments, list bullets/numbers and ``` fences are ignored.
-    Returns (items, errors): items are dicts {kind, answer, clue, book}; errors are (line_no, text, reason)."""
+    Returns (items, errors): items are dicts {kind, level, answer, clue, book}; errors are (line_no, text, reason)."""
     items, errors, seen = [], [], set()
     for n, raw in enumerate(str(text or '').splitlines(), 1):
         line = raw.strip().strip('`').strip()
@@ -174,34 +214,28 @@ def parse_bulk(text):
         if not kind:
             errors.append((n, raw.strip(), 'Start the line with NAME, VERSE or PAIR'))
             continue
+        level = None
+        if len(parts) > 1 and parts[1].lower() in LEVEL_WORDS:
+            level = LEVEL_WORDS[parts[1].lower()]
+            parts = parts[:1] + parts[2:]
+        if len(parts) < 3:
+            errors.append((n, raw.strip(), {'name': 'NAME needs: NAME | level | name | clue | book',
+                                            'verse': 'VERSE needs: VERSE | level | reference | verse text',
+                                            'pair': 'PAIR needs: PAIR | level | name | short story'}[kind])); continue
         if kind == 'name':
-            if len(parts) < 3:
-                errors.append((n, raw.strip(), 'NAME needs: NAME | name | clue | book')); continue
             answer, clue, book = parts[1], parts[2], (parts[3] if len(parts) > 3 else '')
-            k = len(name_letters(answer))
-            if not 2 <= k <= 10:
-                errors.append((n, raw.strip(), 'Name must be 2 to 10 letters')); continue
-            if answer in clue:
-                errors.append((n, raw.strip(), 'The clue gives the name away')); continue
         elif kind == 'verse':
-            if len(parts) < 3:
-                errors.append((n, raw.strip(), 'VERSE needs: VERSE | reference | verse text')); continue
             book, clue, answer = '', parts[1], ' '.join(verse_words(parts[2]))
-            w = verse_words(answer)
-            if not 3 <= len(w) <= 16 or any(len(x) > 38 for x in w):
-                errors.append((n, raw.strip(), 'Verse must be 3 to 16 words')); continue
         else:
-            if len(parts) < 3:
-                errors.append((n, raw.strip(), 'PAIR needs: PAIR | name | short story')); continue
             answer, clue, book = parts[1], parts[2], ''
-            if not answer or not clue or len(answer) > 20 or len(clue) > 30:
-                errors.append((n, raw.strip(), 'Keep the name under 20 and the story under 30 characters')); continue
-        if not clue or len(clue) > 200:
-            errors.append((n, raw.strip(), 'Clue/reference is empty or too long')); continue
+        bad_reason = validate_item(kind, answer, clue, book)
+        if bad_reason:
+            errors.append((n, raw.strip(), bad_reason)); continue
         if (kind, answer) in seen:
             errors.append((n, raw.strip(), 'Repeated in this paste')); continue
         seen.add((kind, answer))
-        items.append({'kind': kind, 'answer': answer, 'clue': clue, 'book': book})
+        items.append({'kind': kind, 'level': level or auto_level(kind, answer, clue),
+                      'answer': answer, 'clue': clue, 'book': book})
     return items, errors
 
 
@@ -213,11 +247,11 @@ def first_wrong_position(current, correct):
     return None
 
 
-def score_memory(moves):
-    """Perfect play is MEMORY_PAIRS moves. Every extra move costs 2 points, floor MEMORY_MIN."""
-    if moves < MEMORY_PAIRS:
+def score_memory(moves, pairs=MEMORY_PAIRS):
+    """Perfect play is `pairs` moves. Every extra move costs 2 points, floor MEMORY_MIN."""
+    if moves < pairs:
         return None                     # impossible
-    return max(MEMORY_MIN, MEMORY_MAX - (moves - MEMORY_PAIRS) * 2)
+    return max(MEMORY_MIN, MEMORY_MAX - (moves - pairs) * 2)
 
 
 def event_standings(rows, excluded=()):
@@ -266,11 +300,34 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
                     for row in seed:
                         db_execute("INSERT INTO game_questions (kind, answer, clue, book) VALUES (%s,%s,%s,%s) "
                                    "ON CONFLICT DO NOTHING", row)
+                for r in db_fetch_all("SELECT id, kind, answer, clue FROM game_questions WHERE level IS NULL") or []:
+                    db_execute("UPDATE game_questions SET level=%s WHERE id=%s",
+                               (auto_level(r['kind'], r['answer'], r['clue']), r['id']))
                 _ready['ok'] = True
 
     def bank(kind):
-        return db_fetch_all("SELECT id, answer, clue, book FROM game_questions WHERE kind=%s AND active "
+        return db_fetch_all("SELECT id, answer, clue, book, level FROM game_questions WHERE kind=%s AND active "
                             "ORDER BY id", (kind,)) or []
+
+    def protected_ids():
+        """Questions saved inside a running or upcoming competition. These are never deleted, only switched off."""
+        ids = set()
+        for e in db_fetch_all(f"SELECT questions FROM game_events WHERE ends_at > {NOW_UTC}") or []:
+            for lst in json.loads(e['questions'] or '{}').values():
+                ids.update(lst)
+        return ids
+
+    def pick(kind, level, n, hold=()):
+        """n random questions of this level; tops up from the nearest levels, and last of all from `hold`."""
+        allrows, out = bank(kind), []
+        for held in (False, True):
+            for lv in (level,) + NEXT_LEVELS[level]:
+                grp = [r for r in allrows if r['level'] == lv and ((r['id'] in hold) == held)]
+                random.shuffle(grp)
+                out += grp[:n - len(out)]
+                if len(out) >= n:
+                    return out
+        return out
 
     def event_row(where, params=(), order='starts_at'):
         r = db_fetch_one(f"SELECT * FROM game_events WHERE {where} ORDER BY {order} LIMIT 1", params)
@@ -321,7 +378,7 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
     def event_public(ev):
         return {'id': ev['id'], 'title': ev['title'], 'prize': ev['prize'], 'games': ev['games'],
                 'starts_at': ev['starts_at'].isoformat() + 'Z', 'ends_at': ev['ends_at'].isoformat() + 'Z',
-                'announced': ev['announced_at'] is not None}
+                'announced': ev['announced_at'] is not None, 'level': ev['level']}
 
     def scrambled(seq):
         out = seq[:]
@@ -398,22 +455,21 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
 
         questions, picked, answers, pairs = [], [], [], []
         ev = None
-        if (request.get_json(silent=True) or {}).get('event'):
+        req = request.get_json(silent=True) or {}
+        level = req.get('level') if req.get('level') in LEVELS else 'medium'
+        if req.get('event'):
             ev = live_event()
             if not ev or game not in ev['games']:
                 return bad('ውድድሩ አሁን ክፍት አይደለም', 409)
             if played_in(ev['id'], uid, game):
                 return bad('ይህን ጨዋታ በዚህ ውድድር ተጫውተዋል። አንድ ጊዜ ብቻ ነው።', 409)
         if ev:                                    # same questions for everyone, shuffled order
+            level = ev['level']
             rows = rows_by_ids(ev['questions'].get(game, []))
             random.shuffle(rows)
         else:
-            # practice games never show questions saved for a current or upcoming competition
-            hold = set()
-            for e in db_fetch_all(f"SELECT questions FROM game_events WHERE ends_at > {NOW_UTC}") or []:
-                hold.update(json.loads(e['questions'] or '{}').get(game, []))
-            pool = [r for r in bank(GAME_KIND[game]) if r['id'] not in hold] or bank(GAME_KIND[game])
-            rows = random.sample(pool, min(GAME_ROUNDS[game], len(pool)))
+            # practice games avoid questions saved for a current or upcoming competition
+            rows = pick(GAME_KIND[game], level, rounds(game, level), protected_ids())
         if game == 'scramble':
             for r in rows:
                 ans = name_letters(r['answer'])
@@ -425,15 +481,18 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
                 picked.append(r['id']); answers.append(ans)
                 questions.append({'ref': r['clue'], 'words': scrambled(ans)})
         else:
-            if len(rows) < MEMORY_PAIRS:
-                rows = [{'id': -i, 'answer': a, 'clue': b} for i, (a, b) in enumerate(PAIRS, 1)]
-            pairs = [[str(r['id']), r['answer'], r['clue']] for r in rows[:MEMORY_PAIRS]]
+            want = len(rows) if ev else rounds('memory', level)
+            if len(rows) < want:                  # top up from the built-in pairs
+                used = {r['answer'] for r in rows}
+                rows = list(rows) + [{'id': -i, 'answer': a, 'clue': b} for i, (a, b) in enumerate(PAIRS, 1)
+                                     if a not in used][:want - len(rows)]
+            pairs = [[str(r['id']), r['answer'], r['clue']] for r in rows[:want]]
         if game != 'memory' and not questions:
             return bad('No questions yet. Ask an admin to add some.', 503)
 
         sid = uuid.uuid4().hex
         payload = {'picked': picked, 'answers': answers, 'solved': {}, 'hinted': [], 'tries': {},
-                   'event_id': ev['id'] if ev else None}
+                   'event_id': ev['id'] if ev else None, 'level': level, 'pairs_n': len(pairs)}
         try:
             db_execute("INSERT INTO game_sessions (session_id, user_id, game, payload, event_id) "
                        "VALUES (%s,%s,%s,%s,%s)", (sid, uid, game, json.dumps(payload), ev['id'] if ev else None))
@@ -442,7 +501,7 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
                 return bad('ይህን ጨዋታ በዚህ ውድድር ተጫውተዋል። አንድ ጊዜ ብቻ ነው።', 409)
             raise
         return jsonify({'success': True, 'session_id': sid, 'questions': questions, 'pairs': pairs,
-                        'event': ev['title'] if ev else None})
+                        'event': ev['title'] if ev else None, 'level': level, 'mult': LEVEL_MULT[level]})
 
     def read_round(uid, body):
         """Shared by /check and /hint: returns (sess, payload, q, error_response)."""
@@ -531,10 +590,12 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
                 return bad('That was too fast to be real')
         else:
             moves = body.get('moves')
-            total, correct = MEMORY_PAIRS, MEMORY_PAIRS
-            pts = score_memory(moves) if isinstance(moves, int) and moves < 500 else None
-            if pts is None or elapsed < MEMORY_PAIRS * 2:
+            n = p.get('pairs_n') or MEMORY_PAIRS
+            total, correct = n, n
+            pts = score_memory(moves, n) if isinstance(moves, int) and moves < 500 else None
+            if pts is None or elapsed < n * 2:
                 return bad('Invalid result')
+        pts = int(round(pts * LEVEL_MULT.get(p.get('level'), 1.0)))      # harder level, more points
 
         today_n = db_fetch_one("SELECT COUNT(*) AS n FROM game_scores WHERE user_id=%s "
                                "AND played_at::date = CURRENT_DATE", (uid,))
@@ -604,43 +665,100 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         uid, err = admin()
         if err:
             return err
-        rows = db_fetch_all("SELECT id, kind, answer, clue, book, active FROM game_questions "
+        rows = db_fetch_all("SELECT id, kind, level, answer, clue, book, active FROM game_questions "
                             "ORDER BY kind, id DESC") or []
-        return jsonify({'success': True, 'data': [dict(r) for r in rows]})
+        prot = protected_ids()
+        return jsonify({'success': True, 'data': [dict(r, in_event=r['id'] in prot) for r in rows]})
 
     @app.route('/api/mini-app/games/admin/questions/import', methods=['POST'])
     def games_admin_import():
-        """dry_run=true only previews. Existing questions (same kind + answer) are skipped, not changed."""
+        """dry_run=true only previews.
+        mode 'add' (default): questions that already exist (same kind + answer) are skipped.
+        mode 'replace': for every kind+level found in the paste, those old questions that are NOT in the paste
+        are removed (switched off instead when a running/upcoming competition uses them); same answers are refreshed."""
         uid, err = admin()
         if err:
             return err
         body = request.get_json(silent=True) or {}
         text = str(body.get('text') or '')[:100000]
+        replace = body.get('mode') == 'replace'
+        dry = bool(body.get('dry_run'))
         items, errors = parse_bulk(text)
-        existing = {(r['kind'], r['answer']) for r in (db_fetch_all("SELECT kind, answer FROM game_questions") or [])}
+        existing = {(r['kind'], r['answer']): r for r in
+                    (db_fetch_all("SELECT id, kind, level, answer FROM game_questions") or [])}
         new = [i for i in items if (i['kind'], i['answer']) not in existing]
         dupes = [i for i in items if (i['kind'], i['answer']) in existing]
-        if not body.get('dry_run'):
+        kill, off = [], []
+        if replace and items:
+            groups = {(i['kind'], i['level']) for i in items}
+            pasted = {(i['kind'], i['answer']) for i in items}
+            prot = protected_ids()
+            gone = [r for k, r in existing.items() if (r['kind'], r['level']) in groups and k not in pasted]
+            kill = [r['id'] for r in gone if r['id'] not in prot]
+            off = [r['id'] for r in gone if r['id'] in prot]
+        if not dry:
+            if kill:
+                db_execute("DELETE FROM game_questions WHERE id = ANY(%s)", (kill,))
+            if off:
+                db_execute("UPDATE game_questions SET active=FALSE WHERE id = ANY(%s)", (off,))
+            if replace:
+                for i in dupes:
+                    db_execute("UPDATE game_questions SET clue=%s, book=%s, level=%s, active=TRUE "
+                               "WHERE kind=%s AND answer=%s", (i['clue'], i['book'], i['level'], i['kind'], i['answer']))
             for i in new:
-                db_execute("INSERT INTO game_questions (kind, answer, clue, book) VALUES (%s,%s,%s,%s) "
-                           "ON CONFLICT DO NOTHING", (i['kind'], i['answer'], i['clue'], i['book']))
-        return jsonify({'success': True, 'new': new, 'dupes': dupes,
+                db_execute("INSERT INTO game_questions (kind, answer, clue, book, level) VALUES (%s,%s,%s,%s,%s) "
+                           "ON CONFLICT DO NOTHING", (i['kind'], i['answer'], i['clue'], i['book'], i['level']))
+        return jsonify({'success': True, 'new': new, 'dupes': dupes, 'mode': 'replace' if replace else 'add',
+                        'removed': len(kill), 'kept_off': len(off),
                         'errors': [{'line': n, 'text': t[:160], 'reason': r} for n, t, r in errors],
-                        'saved': 0 if body.get('dry_run') else len(new)})
+                        'saved': 0 if dry else len(new)})
 
     @app.route('/api/mini-app/games/admin/questions/update', methods=['POST'])
     def games_admin_update():
+        """One id (`id`) or many (`ids`). One of: delete | active (bool) | level | edit {answer, clue, book, level}."""
         uid, err = admin()
         if err:
             return err
         body = request.get_json(silent=True) or {}
-        qid = body.get('id')
-        if not isinstance(qid, int):
-            return bad('Bad id')
+        ids = [i for i in (body.get('ids') or []) if isinstance(i, int)][:500]
+        if isinstance(body.get('id'), int):
+            ids = [body['id']]
+        if not ids:
+            return bad('Nothing selected')
         if body.get('delete'):
-            db_execute("DELETE FROM game_questions WHERE id=%s", (qid,))
-        elif isinstance(body.get('active'), bool):
-            db_execute("UPDATE game_questions SET active=%s WHERE id=%s", (body['active'], qid))
+            prot = protected_ids()
+            kill, off = [i for i in ids if i not in prot], [i for i in ids if i in prot]
+            if kill:
+                db_execute("DELETE FROM game_questions WHERE id = ANY(%s)", (kill,))
+            if off:                                   # used by a running/upcoming competition: switch off only
+                db_execute("UPDATE game_questions SET active=FALSE WHERE id = ANY(%s)", (off,))
+            return jsonify({'success': True, 'deleted': len(kill), 'kept_off': len(off)})
+        if isinstance(body.get('active'), bool):
+            db_execute("UPDATE game_questions SET active=%s WHERE id = ANY(%s)", (body['active'], ids))
+        elif body.get('level') in LEVELS:
+            db_execute("UPDATE game_questions SET level=%s WHERE id = ANY(%s)", (body['level'], ids))
+        elif isinstance(body.get('edit'), dict) and len(ids) == 1:
+            ed = body['edit']
+            row = db_fetch_one("SELECT kind, answer, clue, book, level FROM game_questions WHERE id=%s", (ids[0],))
+            if not row:
+                return bad('Not found', 404)
+            kind = row['kind']
+            answer = str(ed.get('answer', row['answer'])).strip()
+            clue = str(ed.get('clue', row['clue'])).strip()
+            book = '' if kind != 'name' else str(ed.get('book', row['book'])).strip()
+            level = ed.get('level', row['level'])
+            if kind == 'verse':
+                answer = ' '.join(verse_words(answer))
+            if level not in LEVELS:
+                return bad('Bad level')
+            why = validate_item(kind, answer, clue, book)
+            if why:
+                return bad(why)
+            if db_fetch_one("SELECT id FROM game_questions WHERE kind=%s AND answer=%s AND id<>%s",
+                            (kind, answer, ids[0])):
+                return bad('Another question already has this answer')
+            db_execute("UPDATE game_questions SET answer=%s, clue=%s, book=%s, level=%s WHERE id=%s",
+                       (answer, clue, book, level, ids[0]))
         else:
             return bad('Nothing to change')
         return jsonify({'success': True})
@@ -707,14 +825,16 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             return bad('The end must be after the start')
         if db_fetch_one("SELECT id FROM game_events WHERE starts_at < %s AND ends_at > %s", (end, start)):
             return bad('Another event is already running at that time')
-        questions = {}
+        level = body.get('level') if body.get('level') in LEVELS else 'medium'
+        hold, questions = protected_ids(), {}
         for g in games:
-            pool = bank(GAME_KIND[g])
-            if len(pool) < GAME_ROUNDS[g]:
-                return bad(f'Not enough questions switched on for {g}: need {GAME_ROUNDS[g]}, have {len(pool)}')
-            questions[g] = [r['id'] for r in random.sample(pool, GAME_ROUNDS[g])]
-        db_execute("INSERT INTO game_events (title, prize, starts_at, ends_at, games, questions) "
-                   "VALUES (%s,%s,%s,%s,%s,%s)", (title, prize, start, end, json.dumps(games), json.dumps(questions)))
+            need, have = rounds(g, level), len(bank(GAME_KIND[g]))
+            if have < need:
+                return bad(f'Not enough questions switched on for {g}: need {need}, have {have}')
+            questions[g] = [r['id'] for r in pick(GAME_KIND[g], level, need, hold)]
+        db_execute("INSERT INTO game_events (title, prize, starts_at, ends_at, games, questions, level) "
+                   "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                   (title, prize, start, end, json.dumps(games), json.dumps(questions), level))
         return jsonify({'success': True})
 
     @app.route('/api/mini-app/games/admin/events/update', methods=['POST'])
