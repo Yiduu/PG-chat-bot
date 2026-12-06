@@ -161,6 +161,7 @@ button{font-family:inherit;font-weight:inherit;color:inherit;border:0;background
 .card small{font-size:11px;font-family:'Noto Sans Ethiopic';font-weight:900}
 .card b{font-size:15px;line-height:1.3;text-align:center;font-family:'Noto Sans Ethiopic';font-weight:900}
 .card img{display:none}
+.dense .card{height:88px;padding:3px;border-radius:16px}.dense .card b{font-size:12px}.dense .card small{font-size:10px}.dense .card:not(.up)::before{font-size:26px}
 .card:not(.up)::before{content:"✝";font-size:34px;color:#FFE066;text-shadow:0 3px 0 #2E1470}
 
 /* verse */
@@ -286,6 +287,27 @@ body.gift-taken .fbtn .dotp{display:none}
 @keyframes chipin{from{transform:translateX(100%)}}
 @keyframes blink{0%,100%{box-shadow:-4px 4px 0 #111,0 0 0 0 rgba(255,201,60,.9)}50%{box-shadow:-4px 4px 0 #111,0 0 0 10px rgba(255,201,60,0)}}
 .evg .pl.ok{background:#0E7A56}
+.lvls{display:flex;flex-direction:column;gap:10px;width:100%}
+.lvl{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;border-radius:20px;border:3px solid #111;background:#fff;box-shadow:0 5px 0 #111;font:inherit;text-align:left;color:#111}
+.lvl:active{transform:translateY(3px);box-shadow:0 2px 0 #111}.lvl.sel{outline:4px solid #FFC93C}
+.lvl .e{font-size:34px}.lvl b{font-size:18px;display:block}.lvl small{font-size:12px;opacity:.7}
+.lvl .x{flex:none;background:#111;color:#fff;border-radius:14px;padding:4px 10px;font-weight:700}
+.lvtag{display:inline-block;margin-top:8px;background:rgba(0,0,0,.35);border:2px solid #FFE38A;color:#FFE38A;border-radius:14px;padding:3px 12px;font-size:13px;font-weight:700}
+/* mystery / locked cards */
+button.mys.mys{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;width:100%;padding:12px 14px;border-radius:22px;border:3px solid #111;color:#fff;font:inherit;text-align:left;
+  background:radial-gradient(circle at 20% 0,#1F6F5C 0,#0B2B26 70%);box-shadow:0 6px 0 #111,inset 0 0 24px rgba(255,201,60,.18)}
+.mys::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(255,227,138,.9) 0 1.5px,transparent 2px) 0 0/34px 34px,radial-gradient(circle,rgba(255,255,255,.7) 0 1px,transparent 1.5px) 17px 17px/34px 34px;opacity:.35;animation:twinkle 2.6s ease-in-out infinite}
+.mys::after{content:"";position:absolute;top:0;bottom:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,227,138,.28),transparent);animation:shine 3.2s ease-in-out infinite}
+.mys>*{position:relative;z-index:1}
+button.mys .ic{width:56px;height:56px;flex:none;border-radius:16px;border:2px dashed #FFE38A;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+button.mys .ic b{font-size:30px;color:#FFE38A;animation:jig 1.8s ease-in-out infinite}
+button.mys .nm{display:block;font-size:18px;font-weight:700}button.mys .nm.blur{filter:blur(6px);user-select:none}
+button.mys .ds{display:block;font-size:13px;color:#FFE38A;margin-top:2px;opacity:1}
+button.mys .pl{margin-left:auto;flex:none;background:#FFC93C;color:#111;border-radius:16px;padding:8px 12px;font-size:18px;animation:wig 2.2s ease-in-out infinite;transform-origin:50% 20%}
+.mys.shake{animation:shk .45s}
+@keyframes twinkle{50%{opacity:.12}}
+@keyframes wig{0%,60%,100%{transform:rotate(0)}68%{transform:rotate(-16deg)}76%{transform:rotate(14deg)}84%{transform:rotate(-9deg)}92%{transform:rotate(6deg)}}
+@keyframes shk{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
 @keyframes evglow{50%{box-shadow:0 10px 0 #111,0 18px 44px rgba(255,201,60,.55)}}
 @keyframes dot{50%{opacity:.25}}
 /* competition screen */
@@ -478,14 +500,14 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
         <div class="bubble" id="bubble">ሰላም! ዛሬ እንጫወት?</div>
       </div>
       <p class="ask toon">ዛሬ ምን እንጫወት?</p>
-      <button class="daily" data-go="scramble">
+      <button class="daily" data-play="scramble">
         <span style="flex:1;min-width:0"><span class="k" style="display:block">የዕለቱ ፈተና</span><span class="q" style="display:block" id="dailyQ">ኢየሱስን ለማየት ዛፍ ላይ የወጣውን ሰው ስም አስተካክል</span></span>
         <span class="plus pulse">+50</span>
       </button>
       <div class="games">
-        <button class="game" data-go="scramble"><span class="gi"><span class="n">1</span><span class="box" style="background:#FFE38A;transform:rotate(-4deg)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/></svg></span></span><span class="nm">ስሙን አስተካክል</span></button>
-        <button class="game" data-go="verse"><span class="gi"><span class="n" style="animation-delay:-1s">2</span><span class="box" style="background:#FFC2DC;transform:rotate(3deg)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg></span></span><span class="nm">ጥቅሱን አቀናብር</span></button>
-        <button class="game" data-go="memory"><span class="gi"><span class="n" style="animation-delay:-2s">3</span><span class="box" style="background:#D8C8FF;transform:rotate(-3deg)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="11" height="15" rx="2"/><path d="M10 4.5l8.5 2.2a2 2 0 0 1 1.4 2.4l-2.6 10"/></svg></span></span><span class="nm">ትውስታ</span></button>
+        <button class="game" data-play="scramble"><span class="gi"><span class="n">1</span><span class="box" style="background:#FFE38A;transform:rotate(-4deg)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/></svg></span></span><span class="nm">ስሙን አስተካክል</span></button>
+        <button class="game" data-play="verse"><span class="gi"><span class="n" style="animation-delay:-1s">2</span><span class="box" style="background:#FFC2DC;transform:rotate(3deg)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg></span></span><span class="nm">ጥቅሱን አቀናብር</span></button>
+        <button class="game" data-play="memory"><span class="gi"><span class="n" style="animation-delay:-2s">3</span><span class="box" style="background:#D8C8FF;transform:rotate(-3deg)"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="11" height="15" rx="2"/><path d="M10 4.5l8.5 2.2a2 2 0 0 1 1.4 2.4l-2.6 10"/></svg></span></span><span class="nm">ትውስታ</span></button>
       </div>
     </section>
 
@@ -536,6 +558,7 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
         <span class="tag" id="esTag"><i></i><span id="esTagT"></span></span>
         <div class="tt" id="esTitle" style="margin-top:10px"></div>
         <div class="pz hidden" id="esPrize"></div>
+        <div class="lvtag" id="esLevel"></div>
         <div class="cdl" id="esCdl"></div>
         <div class="cdb" id="esCd"></div>
       </div>
@@ -756,9 +779,11 @@ function tickEvent(){ if (!EV) return; const k = paintEv('ev');
   if (document.body.dataset.s === 'event') { paintEv('es'); if (k !== lastK) renderEventGames(); }
   lastK = k; }
 function renderEventGames(){ const k = evState()[0];
-  $('esPick').textContent = k === 'live' ? 'ጨዋታ ይምረጡና ይጀምሩ' : k === 'soon' ? 'ውድድሩ ሲጀምር እነዚህን ይጫወታሉ' : 'ውድድሩ ተጠናቋል';
+  $('esPick').textContent = k === 'live' ? 'ጨዋታ ይምረጡና ይጀምሩ' : k === 'soon' ? 'ምን ይጠብቃችኋል? 👀' : 'ውድድሩ ተጠናቋል';
+  const L = LV[EV.level] || LV.medium; $('esLevel').textContent = `${L[0]} ${L[1]} ደረጃ · ነጥብ ×${L[2]}`;
   $('esGames').innerHTML = EV.games.filter(g => EVG[g]).map(g => { const [n, d, ic, bg] = EVG[g];
     const done = (EV.played || []).includes(g), open = k === 'live' && !done;
+    if (k === 'soon') return `<button class="mys" data-mys><span class="ic"><b>❓</b></span><span style="flex:1"><span class="nm blur">${n}</span><span class="ds">ውድድሩ ሲጀምር ይገለጣል… 👀</span></span><span class="pl">🔒</span></button>`;
     return `<button ${open ? `data-evgo="${g}"` : 'disabled'}><span class="ic" style="background:${bg}">${ic}</span><span><span class="nm">${n}</span><span class="ds">${done ? 'ተጫውተዋል — ውጤትዎ ተመዝግቧል' : d}</span></span><span class="pl${done ? ' ok' : ''}">${done ? '✓' : k === 'live' ? 'ተጫወት' : '🔒'}</span></button>`; }).join(''); }
 let EVPLAY = false;
 document.addEventListener('click', e => { const b = e.target.closest('[data-evgo]'); if (!b) return;
@@ -800,8 +825,31 @@ function sheet(html){
   bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
   document.body.appendChild(bg); return bg;
 }
+const LV = { easy: ['🌱', 'ቀላል', 1], medium: ['🔥', 'መካከለኛ', 1.5], hard: ['🦁', 'ከባድ', 2] };
+let LEVEL = 'medium';
+const LVTXT = { easy: 'ለማሞቅ — ቀላል ጥያቄዎች', medium: 'ጥሩ ሚዛን — ትንሽ ያስቡ', hard: 'ለጎበዞች — ከባድ ጥያቄዎች' };
+function startNote(j){ if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
+  else if (LV[j.level]) toast(`${LV[j.level][0]} ${LV[j.level][1]} · ነጥብ ×${LV[j.level][2]}`); }
+function pickLevel(game){
+  const cards = game === 'memory' ? { easy: 8, medium: 12, hard: 16 } : null;
+  const s = sheet(`<div class="big">🎚️</div><h3 class="toon">ደረጃ ይምረጡ</h3><div class="lvls">` +
+    Object.entries(LV).map(([k, [e, n, m]]) => `<button class="lvl${k === LEVEL ? ' sel' : ''}" data-lv="${k}"><span class="e">${e}</span><span style="flex:1"><b>${n}</b><small>${LVTXT[k]}${cards ? ' · ' + cards[k] + ' ካርዶች' : ''}</small></span><span class="x">×${m}</span></button>`).join('') + `</div>`);
+  s.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { LEVEL = b.dataset.lv; s.remove(); EVPLAY = false; show(game); });
+}
+// locked things: a mystery card that shakes, hints and teases instead of just being greyed out
+const TEASE = ['🕯️ አንድ ታሪክ በጨለማ ውስጥ ተደብቋል… ማን ያገኘዋል?', '🗝️ አንድ ቁልፍ፣ ብዙ በሮች። የትኛው ይከፈታል?', '🎁 ጠቢባን ብቻ የሚያውቁት ነገር ይጠብቃል… 👀'];
+let teaseI = 0;
+function mysShake(el, msg){ el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); haptic('warning'); if (msg) toast(msg); }
+function openVault(){
+  const s = sheet(`<div class="big" style="animation:jig 2s ease-in-out infinite">🔮</div><h3 class="toon">ሚስጥራዊ ጨዋታዎች</h3><p>አዳዲስ ጨዋታዎች በጨለማ ውስጥ እየተዘጋጁ ነው… ካርዱን ይንኩ፣ ፍንጭ ያገኛሉ!</p><div class="lvls">` +
+    [4, 5, 6].map(n => `<button class="mys" data-v><span class="ic"><b>❓</b></span><span style="flex:1"><span class="nm blur">ጨዋታ ቁጥር ${n}</span><span class="ds">በቅርቡ ይገለጣል… 👀</span></span><span class="pl">🔒</span></button>`).join('') + `</div>`);
+  s.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { mysShake(b); b.querySelector('.ds').textContent = TEASE[teaseI++ % TEASE.length]; });
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) pickLevel(b.dataset.play); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-mys]'); if (!b) return; const st = evState();
+  mysShake(b, st && st[0] === 'soon' ? `🔒 በ ${fmtLeft(st[1])} ውስጥ ይገለጣል! 👀` : '🔒 ሚስጥር!'); });
 const ACTIONS = {
-  soon(){ toast('🔒 ይህ ጨዋታ በቅርቡ ይመጣል!'); say('ተጨማሪ ጨዋታዎች በቅርቡ! 🔒'); },
+  soon(){ openVault(); say('ሚስጥር አለ… 🔮'); },
   stars(){ show('board'); },
   event(){ if (!EV) return; $('evPop').classList.add('hidden'); $('evChipT').textContent = EV.title; $('evChip').classList.remove('hidden');
     if (evState()[0] === 'done') return ACTIONS.evboard(); show('event'); },
@@ -853,7 +901,7 @@ let points = 0, timer = null, lastGame = 'scramble';
 const addPts = (n) => { points = Math.max(0, points + n); document.querySelectorAll('.pts').forEach(e => e.textContent = points.toLocaleString());
   const r = $('starRes'); r.classList.remove('bump'); void r.offsetWidth; r.classList.add('bump'); };
 function show(name){
-  if (name === 'locked') { say('ተጨማሪ ጨዋታዎች በቅርቡ! 🔒'); name = 'hub'; }
+  if (name === 'locked') { openVault(); name = 'hub'; }
   if (name === 'results-tab') name = 'board';
   clearInterval(timer);
   document.querySelectorAll('section.screen').forEach(s => s.classList.add('hidden'));
@@ -918,7 +966,7 @@ $('rAgain').onclick = () => show(lastGame);
 // Questions come from the server (/games/start) WITHOUT answers; the server checks every round.
 const Scramble = {
   async start(){
-    const j = await api('start', { game: 'scramble', event: EVPLAY }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
+    const j = await api('start', { game: 'scramble', event: EVPLAY, level: LEVEL }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; startNote(j);
     this.sid = j.session_id; this.Q = j.questions;
     this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = startClock($('scTime')); this.load();
   },
@@ -979,12 +1027,13 @@ const PAIRS = [
 ];
 const Memory = {
   async start(){
-    const j = await api('start', { game: 'memory', event: EVPLAY }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
+    const j = await api('start', { game: 'memory', event: EVPLAY, level: LEVEL }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; startNote(j);
     this.sid = j.session_id; this.pairs = (j.pairs && j.pairs.length) ? j.pairs : PAIRS;
     this.cards = shuffle(this.pairs.flatMap(p => [{k:p[0],t:p[1],kind:'P'},{k:p[0],t:p[2],kind:'S'}]));
     this.up = []; this.matched = []; this.moves = 0; this.lock = false; this.elapsed = startClock($('mTime')); this.render();
   },
   render(){
+    const n = this.cards.length; $('mGrid').style.gridTemplateColumns = `repeat(${n <= 8 ? 2 : n <= 12 ? 3 : 4},minmax(0,1fr))`; $('mGrid').classList.toggle('dense', n > 12);
     $('mGrid').innerHTML = this.cards.map((c,i) => {
       const m = this.matched.includes(c.k), up = m || this.up.includes(i);
       return `<button class="card${up?' up':''}${m?' m':''}" data-i="${i}" aria-label="${up?c.t:'የተደበቀ ካርድ '+(i+1)}">${up?`<small style="color:${m?'#E8C97A':c.kind==='P'?'#6B5316':'#4A4A4A'}">${c.kind==='P'?'ሰው':'ታሪክ'}</small><b>${c.t}</b>`:'<img src="/static/images/vent%20logo.png" class="vlogo" alt="">'}</button>`;
@@ -1013,7 +1062,7 @@ $('mGrid').onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) Mem
 // ---------- 3. Verse puzzle ----------
 const Verse = {
   async start(){
-    const j = await api('start', { game: 'verse', event: EVPLAY }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
+    const j = await api('start', { game: 'verse', event: EVPLAY, level: LEVEL }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; startNote(j);
     this.sid = j.session_id; this.Q = j.questions;
     this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = (() => { const s = Date.now(); return () => Math.round((Date.now()-s)/1000); })(); this.load();
   },

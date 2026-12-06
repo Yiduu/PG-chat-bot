@@ -48,6 +48,24 @@ textarea:focus,input:focus{outline:none;border-color:#C9A84C}
 .ev .st{font-size:12px;font-weight:700;padding:3px 10px;border-radius:10px;background:#F2F2F2}
 .ev .st.live{background:#1A7F37;color:#fff}.ev .st.soon{background:#FFE38A}
 .wr{display:flex;align-items:center;gap:8px;font-size:14px}.wr.x{opacity:.45;text-decoration:line-through}
+.mx{display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:6px 8px;align-items:center;font-size:13px;font-weight:700}
+.mx input{width:100%;height:40px;border-radius:12px;border:2px solid #E2E2E2;padding:0 8px;font:inherit;font-size:16px;text-align:center}
+.mx span.h{text-align:center}
+.srch{width:100%;height:42px;border-radius:21px;border:2px solid #E2E2E2;padding:0 16px;font:inherit;font-size:15px}
+.tabs.sm button{height:34px;font-size:13px}.tabs button.low{color:#B42318}.tabs button.on.low{color:#FFB4A9}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.cb{width:22px;height:22px;flex:none;margin-top:3px;accent-color:#111}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.mini{height:32px;padding:0 12px;border-radius:16px;border:0;background:#F2F2F2;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.mini.red{background:#FDECEA;color:#B42318}.mini.lvb{background:#FFF4CC}
+.k-ev{background:#CFEFDC}
+.bulk{position:sticky;bottom:10px;z-index:5;background:#111;color:#fff;border-radius:22px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.bulk b{margin-right:auto;font-size:14px}.bulk button{height:34px;padding:0 12px;border-radius:17px;border:0;background:#fff;color:#111;font:inherit;font-size:13px;font-weight:700}
+.bulk button.red{background:#FF6B5E}.bulk button.x{background:transparent;color:#fff;border:1px solid #666}
+.editf{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid #F0F0F0;background:#FFFBEA;margin:0 -8px;padding:12px 8px;border-radius:14px}
+.f textarea{min-height:64px;font-size:15px}.f select{height:42px;border:1px solid #DDD;border-radius:12px;padding:0 10px;font:inherit;background:#fff}
+.snack{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(92%,420px);background:#111;color:#fff;padding:10px 12px 10px 16px;border-radius:20px;font-size:14px;z-index:20;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.snack button{height:34px;padding:0 14px;border-radius:17px;border:0;background:#FFC93C;font:inherit;font-weight:700;cursor:pointer}
 .f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}.f input{height:42px;border:1px solid #DDD;border-radius:12px;padding:0 12px;font:inherit;font-weight:400}
 </style>
 </head>
@@ -63,24 +81,28 @@ textarea:focus,input:focus{outline:none;border-color:#C9A84C}
     <section class="card">
       <h2>1 · Ask any AI</h2>
       <ol class="steps">
-        <li>Choose how many of each, then tap <b>Copy prompt</b>.</li>
+        <li>Choose how many questions you want at each level, then tap <b>Copy prompt</b>.</li>
         <li>Paste it into ChatGPT, Claude, Gemini or any AI.</li>
         <li>Copy the AI's whole answer and paste it below.</li>
       </ol>
-      <div class="row" style="align-items:center">
-        <label>ስሞች <input type="number" id="nName" value="20" min="0" max="60"></label>
-        <label>ጥቅሶች <input type="number" id="nVerse" value="10" min="0" max="40"></label>
-        <label>ጥንዶች <input type="number" id="nPair" value="10" min="0" max="40"></label>
+      <div class="mx" id="mx">
+        <span></span><span class="h">🌱 Easy</span><span class="h">🔥 Medium</span><span class="h">🦁 Hard</span>
+        <span>ስሞች</span><input type="number" id="n-name-easy" value="6" min="0" max="40"><input type="number" id="n-name-medium" value="6" min="0" max="40"><input type="number" id="n-name-hard" value="6" min="0" max="40">
+        <span>ጥቅሶች</span><input type="number" id="n-verse-easy" value="3" min="0" max="30"><input type="number" id="n-verse-medium" value="3" min="0" max="30"><input type="number" id="n-verse-hard" value="3" min="0" max="30">
+        <span>ጥንዶች</span><input type="number" id="n-pair-easy" value="4" min="0" max="30"><input type="number" id="n-pair-medium" value="6" min="0" max="30"><input type="number" id="n-pair-hard" value="8" min="0" max="30">
       </div>
+      <p class="muted">The AI is told what each level means, and the prompt lists what you already have so it won't repeat.</p>
       <button class="btn gold" id="copyPrompt">Copy prompt</button>
     </section>
 
     <section class="card">
       <h2>2 · Paste and save</h2>
-      <p class="muted">One question per line. Extra text from the AI is ignored. You can also type your own:<br>
-        <code>NAME | ዘኬዎስ | ኢየሱስን ለማየት በሾላ ዛፍ ላይ የወጣ ቀራጭ። | ሉቃስ</code><br>
-        <code>VERSE | መዝሙር 23፥1 | እግዚአብሔር እረኛዬ ነው፤ የሚያሳጣኝም የለም።</code><br>
-        <code>PAIR | ዳንኤል | የአንበሶች ጉድጓድ</code></p>
+      <p class="muted">One question per line. The level word is optional (without it we guess from the length). Extra text from the AI is ignored. You can also type your own:<br>
+        <code>NAME | easy | ዘኬዎስ | ኢየሱስን ለማየት በሾላ ዛፍ ላይ የወጣ ቀራጭ። | ሉቃስ</code><br>
+        <code>VERSE | medium | መዝሙር 23፥1 | እግዚአብሔር እረኛዬ ነው፤ የሚያሳጣኝም የለም።</code><br>
+        <code>PAIR | hard | ዳንኤል | የአንበሶች ጉድጓድ</code></p>
+      <div class="tabs" id="mode"><button class="on" data-m="add">➕ Add to mine</button><button data-m="replace">♻️ Replace</button></div>
+      <p class="muted" id="modeHelp"></p>
       <label for="paste" class="hidden">Questions</label>
       <textarea id="paste" placeholder="የ AI መልሱን እዚህ ይለጥፉ…"></textarea>
       <div class="row"><button class="btn dark" id="preview">Preview</button><button class="btn gold" id="save" disabled>Save</button><button class="btn light" id="clear">Clear</button></div>
@@ -89,11 +111,15 @@ textarea:focus,input:focus{outline:none;border-color:#C9A84C}
 
     <section class="card">
       <div class="row" style="justify-content:space-between;align-items:center"><h2>3 · Your questions</h2><span class="muted" id="counts"></span></div>
-      <div class="tabs" role="tablist">
-        <button class="on" data-k="name">ስሞች</button><button data-k="verse">ጥቅሶች</button><button data-k="pair">ጥንዶች</button>
-      </div>
-      <p class="muted">Switch a question off to hide it from games without deleting it. Each game picks at random from the questions that are on.</p>
+      <div class="tabs" id="kindTabs"><button class="on" data-k="name">ስሞች</button><button data-k="verse">ጥቅሶች</button><button data-k="pair">ጥንዶች</button></div>
+      <div class="tabs sm" id="lvTabs"><button class="on" data-l="all">All</button><button data-l="easy">🌱</button><button data-l="medium">🔥</button><button data-l="hard">🦁</button></div>
+      <p class="muted" id="lvInfo"></p>
+      <input class="srch" id="q" type="search" placeholder="Search…" aria-label="Search">
+      <label class="chk"><input type="checkbox" class="cb" id="selAll" style="margin:0"> Select all shown (<span id="nShown">0</span>)</label>
       <div id="list"></div>
+      <div class="bulk hidden" id="bulk"><b><span id="nSel">0</span> selected</b>
+        <button data-b="easy">🌱</button><button data-b="medium">🔥</button><button data-b="hard">🦁</button>
+        <button data-b="on">On</button><button data-b="off">Off</button><button class="red" data-b="del">Delete</button><button class="x" data-b="clear">✕</button></div>
     </section>
 
     <section class="card">
@@ -101,6 +127,7 @@ textarea:focus,input:focus{outline:none;border-color:#C9A84C}
       <p class="muted">During a competition everyone gets the same questions. Each player's best score in each game counts, and ties go to the faster time. Times are Addis Ababa time.</p>
       <label class="f">Name<input id="evT" maxlength="80" placeholder="የገና ውድድር"></label>
       <label class="f">Prize (optional)<input id="evP" maxlength="300" placeholder="100 ብር የሞባይል ካርድ"></label>
+      <label class="f">Level<select id="evL"><option value="easy">🌱 Easy (×1 points)</option><option value="medium" selected>🔥 Medium (×1.5)</option><option value="hard">🦁 Hard (×2)</option></select></label>
       <div class="row" style="gap:8px"><label class="f" style="flex:1">Starts<input type="datetime-local" id="evS"></label><label class="f" style="flex:1">Ends<input type="datetime-local" id="evE"></label></div>
       <div class="row" style="gap:14px;font-size:14px"><label><input type="checkbox" value="scramble" checked> ስም</label><label><input type="checkbox" value="verse" checked> ጥቅስ</label><label><input type="checkbox" value="memory" checked> ጥንድ</label></div>
       <button class="btn dark" id="evCreate">Create competition</button>
@@ -117,7 +144,7 @@ if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#F2EC6B'); tg.setBac
 const $ = id => document.getElementById(id);
 const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KN = { name: 'ስም', verse: 'ጥቅስ', pair: 'ጥንድ' };
-let all = [], tab = 'name', checked = '';
+let all = [], tab = 'name', lvl = 'all', term = '', checked = '', mode = 'add', sel = new Set(), editing = null, lastPrev = null;
 
 async function api(path, body){
   try {
@@ -130,24 +157,47 @@ async function api(path, body){
 }
 function toast(t){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2000); }
 
+const LV = { easy: ['🌱', 'Easy', 'ቀላል'], medium: ['🔥', 'Medium', 'መካከለኛ'], hard: ['🦁', 'Hard', 'ከባድ'] };
+const LEVELS = ['easy', 'medium', 'hard'];
+const NEED = { name: { easy: 5, medium: 5, hard: 5 }, verse: { easy: 3, medium: 3, hard: 3 }, pair: { easy: 4, medium: 6, hard: 8 } };
+function snack(msg, label, fn){
+  document.querySelectorAll('.snack').forEach(x => x.remove());
+  const d = document.createElement('div'); d.className = 'snack'; d.innerHTML = `<span>${esc(msg)}</span>` + (label ? `<button>${esc(label)}</button>` : '');
+  document.body.appendChild(d); if (label) d.querySelector('button').onclick = () => { d.remove(); fn(); };
+  setTimeout(() => d.remove(), 8000);
+}
+const toLine = q => { const c = x => String(x || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+  return q.kind === 'name' ? `NAME | ${q.level} | ${c(q.answer)} | ${c(q.clue)} | ${c(q.book)}`
+       : q.kind === 'verse' ? `VERSE | ${q.level} | ${c(q.clue)} | ${c(q.answer)}` : `PAIR | ${q.level} | ${c(q.answer)} | ${c(q.clue)}`; };
+
 // ---- prompt for the AI, with what we already have so it doesn't repeat
+const GUIDE = {
+  name: { easy: 'very famous people with short names (2 to 4 letters) and an obvious clue', medium: 'well-known people, 5 to 6 letters, a clear clue',
+          hard: 'less famous people or long names (7 to 10 letters), with an indirect clue that makes players think' },
+  verse: { easy: 'the most famous verses, 4 to 7 words', medium: 'well-known verses, 8 to 11 words', hard: 'less familiar verses, 12 to 16 words' },
+  pair: { easy: 'a very famous person with the story everyone knows', medium: 'a well-known person with their main story', hard: 'a less famous person or story (still a very short story)' } };
 function buildPrompt(){
-  const n = { name: +$('nName').value || 0, verse: +$('nVerse').value || 0, pair: +$('nPair').value || 0 };
+  const want = [], kinds = new Set();
+  for (const k of ['name', 'verse', 'pair']) for (const l of LEVELS) { const n = +$(`n-${k}-${l}`).value || 0; if (n) { want.push(`${n} ${k.toUpperCase()} lines at level ${l}`); kinds.add(k); } }
+  if (!want.length) return '';
   const have = k => all.filter(q => q.kind === k).map(q => k === 'verse' ? q.clue : q.answer);
-  const want = [];
-  if (n.name) want.push(`${n.name} NAME lines`); if (n.verse) want.push(`${n.verse} VERSE lines`); if (n.pair) want.push(`${n.pair} PAIR lines`);
+  const fmts = { name: "NAME | <level> | <a Bible person's name> | <one-sentence clue about them that does NOT contain the name> | <Bible book>",
+    verse: 'VERSE | <level> | <reference, e.g. መዝሙር 23፥1> | <the verse exactly as in the 1954 Amharic Bible>',
+    pair: "PAIR | <level> | <a Bible person's name> | <what they are known for, 2 to 4 words>" };
+  const lv = [...kinds].map(k => LEVELS.map(l => `${k.toUpperCase()} ${l}: ${GUIDE[k][l]}`).join('\n')).join('\n');
   return `You are writing questions for an Amharic Christian Bible game. Write everything in Amharic (Ge'ez script).
+Make: ${want.join(', ')}.
 
-Make ${want.join(', ')}.
+Use EXACTLY these line formats, one per line, with no numbering, no headings and no explanations. <level> must be the word easy, medium or hard:
+${[...kinds].map(k => fmts[k]).join('\n')}
 
-Use EXACTLY these line formats, one per line, with no numbering, no headings and no explanations:
-NAME | <a Bible person's name> | <one-sentence clue about them that does NOT contain the name> | <Bible book>
-VERSE | <reference, e.g. መዝሙር 23፥1> | <the verse exactly as in the 1954 Amharic Bible, 4 to 14 words>
-PAIR | <a Bible person's name> | <what they are known for, 2 to 4 words>
+What the levels mean:
+${lv}
 
 Rules:
+- Every line must match the level it is labelled with. Do not mix them up.
 - Names must be 2 to 10 Amharic letters and spelled as in the Amharic Bible.
-- Clues should be fair and clear for ordinary church members; mix easy and harder ones.
+- Clues must be fair and clear for ordinary church members at that level.
 - Verses must be word-for-word; if you are not sure of the exact wording, choose another verse.
 - PAIR stories must be very short (they go on small cards).
 - Do not repeat any of these.
@@ -156,61 +206,119 @@ Verses we already have: ${have('verse').join('، ') || '(none)'}
 Pairs we already have: ${have('pair').join('، ') || '(none)'}`;
 }
 $('copyPrompt').onclick = async () => {
-  const t = buildPrompt();
+  const t = buildPrompt(); if (!t) return toast('Choose at least one number');
   try { await navigator.clipboard.writeText(t); toast('Prompt copied'); }
   catch (e) { $('paste').value = t; $('paste').select(); toast('Copy the text in the box'); }
 };
 
-// ---- preview / save
+// ---- preview / save (add, or replace the same type + level)
+const HELP = { add: 'New questions are added. Ones you already have are skipped.',
+  replace: 'For every type + level in your paste, the old questions of that type + level that are NOT in the paste are removed, then yours are added. Preview shows exactly what will be removed.' };
+$('modeHelp').textContent = HELP.add;
+$('mode').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; mode = b.dataset.m;
+  document.querySelectorAll('#mode button').forEach(x => x.classList.toggle('on', x === b));
+  $('modeHelp').textContent = HELP[mode]; $('save').textContent = mode === 'replace' ? 'Replace & save' : 'Save'; $('save').disabled = true; checked = ''; $('result').innerHTML = ''; };
 function showResult(j, saved){
-  const r = $('result');
-  const line = i => `<div><span class="pill k-${i.kind}">${KN[i.kind]}</span> <b>${esc(i.answer)}</b> — ${esc(i.clue)}${i.book ? ' · ' + esc(i.book) : ''}</div>`;
+  const r = $('result'), rep = j.mode === 'replace';
+  const line = i => `<div><span class="pill k-${i.kind}">${KN[i.kind]}</span> ${LV[i.level] ? LV[i.level][0] : ''} <b>${esc(i.answer)}</b> — ${esc(i.clue)}${i.book ? ' · ' + esc(i.book) : ''}</div>`;
   r.innerHTML =
-    (saved ? `<div class="ok"><b>✓ Saved ${j.saved} new question${j.saved === 1 ? '' : 's'}.</b></div>` : (j.new.length ? `<div class="ok"><b>${j.new.length} new</b> — tap Save to add them:</div>` + j.new.map(line).join('') : '<div class="muted">Nothing new to add.</div>')) +
-    (j.dupes.length ? `<div class="dup"><b>${j.dupes.length} already in the game</b> (skipped): ${j.dupes.map(d => esc(d.answer)).join('، ')}</div>` : '') +
+    (saved ? `<div class="ok"><b>✓ Added ${j.saved}${rep ? `, removed ${j.removed}` : ''}.</b>${j.kept_off ? ` ${j.kept_off} switched off (a competition is using them).` : ''}</div>`
+           : (j.new.length ? `<div class="ok"><b>${j.new.length} new</b> — tap ${rep ? 'Replace & save' : 'Save'} to add them:</div>` + j.new.map(line).join('') : '<div class="muted">Nothing new to add.</div>')) +
+    (rep && !saved && (j.removed || j.kept_off) ? `<div class="err"><b>${j.removed} old question${j.removed === 1 ? '' : 's'} will be removed</b>${j.kept_off ? ` and ${j.kept_off} switched off (used by a competition)` : ''}.</div>` : '') +
+    (j.dupes.length ? `<div class="dup"><b>${j.dupes.length} already in the game</b> (${rep ? 'refreshed' : 'skipped'}): ${j.dupes.map(d => esc(d.answer)).join('، ')}</div>` : '') +
     (j.errors.length ? `<div class="err"><b>${j.errors.length} line${j.errors.length === 1 ? '' : 's'} need fixing</b> (not saved):</div>` + j.errors.map(e => `<div class="err">Line ${e.line}: ${esc(e.reason)}<br><small>${esc(e.text)}</small></div>`).join('') : '');
 }
 $('preview').onclick = async () => {
   const text = $('paste').value.trim(); if (!text) return toast('Paste the questions first');
-  $('preview').disabled = true; const j = await api('questions/import', { text, dry_run: true }); $('preview').disabled = false;
+  $('preview').disabled = true; const j = await api('questions/import', { text, mode, dry_run: true }); $('preview').disabled = false;
   if (!j.success) return toast('Could not check: ' + j.error);
-  showResult(j, false); checked = text; $('save').disabled = !j.new.length;
+  showResult(j, false); checked = text; lastPrev = j; $('save').disabled = !(j.new.length || j.removed || j.kept_off || (mode === 'replace' && j.dupes.length));
 };
 $('save').onclick = async () => {
   const text = $('paste').value.trim(); if (text !== checked) { $('save').disabled = true; return toast('Tap Preview again — the text changed'); }
-  $('save').disabled = true; const j = await api('questions/import', { text });
+  if (mode === 'replace' && lastPrev && lastPrev.removed && !confirm(`Remove ${lastPrev.removed} old question(s) and add ${lastPrev.new.length} new?`)) return;
+  $('save').disabled = true; const j = await api('questions/import', { text, mode });
   if (!j.success) { $('save').disabled = false; return toast('Could not save: ' + j.error); }
   showResult(j, true); $('paste').value = ''; checked = ''; toast('Saved'); load();
 };
 $('clear').onclick = () => { $('paste').value = ''; $('result').innerHTML = ''; checked = ''; $('save').disabled = true; };
 $('paste').oninput = () => { if ($('paste').value.trim() !== checked) $('save').disabled = true; };
 
-// ---- list
-function render(){
-  const c = k => all.filter(q => q.kind === k && q.active).length;
-  $('counts').textContent = `on: ${c('name')} ስም · ${c('verse')} ጥቅስ · ${c('pair')} ጥንድ`;
-  const rows = all.filter(q => q.kind === tab);
-  $('list').innerHTML = rows.length ? rows.map(q => `<div class="item${q.active ? '' : ' off'}">
-      <button class="sw${q.active ? ' on' : ''}" data-tog="${q.id}" aria-label="${q.active ? 'Switch off' : 'Switch on'}"></button>
-      <div class="t"><b>${esc(tab === 'verse' ? q.clue : q.answer)}</b><small>${esc(tab === 'verse' ? q.answer : q.clue)}${q.book ? ' · ' + esc(q.book) : ''}</small></div>
-      <button class="ib" data-del="${q.id}" aria-label="Delete"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
-    </div>`).join('') : '<p class="muted">No questions here yet.</p>';
+// ---- list: filter, select, edit, delete (with undo)
+const shown = () => { const t = term.trim().toLowerCase();
+  return all.filter(q => q.kind === tab && (lvl === 'all' || q.level === lvl) && (!t || `${q.answer} ${q.clue} ${q.book}`.toLowerCase().includes(t))); };
+function editForm(q){
+  const f = (id, label, val, area) => `<label class="f">${label}${area ? `<textarea id="${id}">${esc(val)}</textarea>` : `<input id="${id}" value="${esc(val)}">`}</label>`;
+  const fields = q.kind === 'name' ? f('eA', 'Name', q.answer) + f('eC', 'Clue', q.clue, true) + f('eB', 'Bible book', q.book)
+               : q.kind === 'verse' ? f('eC', 'Reference', q.clue) + f('eA', 'Verse text', q.answer, true)
+               : f('eA', 'Name', q.answer) + f('eC', 'Story (short)', q.clue);
+  return `<div class="editf">${fields}<label class="f">Level<select id="eL">${LEVELS.map(l => `<option value="${l}"${l === q.level ? ' selected' : ''}>${LV[l][0]} ${LV[l][1]}</option>`).join('')}</select></label>
+    <div class="row"><button class="btn dark" data-esave="${q.id}">Save</button><button class="btn light" data-ecancel>Cancel</button></div></div>`;
 }
-document.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; tab = b.dataset.k;
-  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); render(); };
+function render(){
+  const on = (k, l) => all.filter(q => q.kind === k && q.active && (!l || q.level === l)).length;
+  $('counts').textContent = `on: ${on('name')} ስም · ${on('verse')} ጥቅስ · ${on('pair')} ጥንድ`;
+  document.querySelectorAll('#lvTabs [data-l]').forEach(b => { const l = b.dataset.l;
+    if (l === 'all') { b.textContent = `All ${all.filter(q => q.kind === tab).length}`; b.classList.remove('low'); return; }
+    const n = on(tab, l); b.textContent = `${LV[l][0]} ${n}`; b.classList.toggle('low', n < NEED[tab][l]); });
+  const low = LEVELS.filter(l => on(tab, l) < NEED[tab][l]);
+  $('lvInfo').textContent = low.length ? `⚠ Needs more switched on: ${low.map(l => `${LV[l][0]} ${on(tab, l)}/${NEED[tab][l]}`).join(' · ')} (shortfalls are filled from the nearest level).` : `Each game picks ${tab === 'pair' ? '4 / 6 / 8 pairs' : tab === 'name' ? '5 names' : '3 verses'} at random from its level.`;
+  const rows = shown(); $('nShown').textContent = rows.length;
+  $('selAll').checked = rows.length > 0 && rows.every(q => sel.has(q.id));
+  $('list').innerHTML = rows.length ? rows.map(q => q.id === editing ? editForm(q) : `<div class="item${q.active ? '' : ' off'}">
+      <input type="checkbox" class="cb" data-sel="${q.id}" ${sel.has(q.id) ? 'checked' : ''} aria-label="Select">
+      <div class="t"><b>${esc(tab === 'verse' ? q.clue : q.answer)}</b><small>${esc(tab === 'verse' ? q.answer : q.clue)}${q.book ? ' · ' + esc(q.book) : ''}</small>
+        <div class="acts"><button class="mini lvb" data-lvl="${q.id}" aria-label="Change level">${LV[q.level][0]} ${LV[q.level][2]}</button><button class="mini" data-edit="${q.id}">✎ Edit</button><button class="mini red" data-del="${q.id}">🗑 Delete</button>${q.in_event ? '<span class="pill k-ev">🏆 in a competition</span>' : ''}</div></div>
+      <button class="sw${q.active ? ' on' : ''}" data-tog="${q.id}" aria-label="${q.active ? 'Switch off' : 'Switch on'}"></button>
+    </div>`).join('') : '<p class="muted">No questions here.</p>';
+  updateBulk();
+}
+function updateBulk(){ $('nSel').textContent = sel.size; $('bulk').classList.toggle('hidden', !sel.size); }
+$('kindTabs').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; tab = b.dataset.k; sel.clear(); editing = null;
+  document.querySelectorAll('#kindTabs button').forEach(x => x.classList.toggle('on', x === b)); render(); };
+$('lvTabs').onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; lvl = b.dataset.l;
+  document.querySelectorAll('#lvTabs button').forEach(x => x.classList.toggle('on', x === b)); render(); };
+$('q').oninput = () => { term = $('q').value; render(); };
+$('selAll').onchange = () => { const rows = shown(); if ($('selAll').checked) rows.forEach(q => sel.add(q.id)); else rows.forEach(q => sel.delete(q.id)); render(); };
+async function removeRows(rows){
+  const j = await api('questions/update', { ids: rows.map(q => q.id), delete: true });
+  if (!j.success) return toast('Could not delete');
+  sel.clear(); editing = null; await load();
+  snack(`Deleted ${j.deleted}` + (j.kept_off ? ` · ${j.kept_off} only switched off (used by a competition)` : ''), j.deleted ? 'Undo' : '', async () => {
+    const r = await api('questions/import', { text: rows.map(toLine).join('\n') });
+    toast(r.success ? `Restored ${r.saved}` : 'Could not undo'); load(); });
+}
+$('list').onchange = e => { const c = e.target.closest('[data-sel]'); if (!c) return; const id = +c.dataset.sel; c.checked ? sel.add(id) : sel.delete(id);
+  $('selAll').checked = shown().every(q => sel.has(q.id)); updateBulk(); };
 $('list').onclick = async e => {
-  const t = e.target.closest('[data-tog]'), d = e.target.closest('[data-del]');
-  if (t) { const q = all.find(x => x.id === +t.dataset.tog); const j = await api('questions/update', { id: q.id, active: !q.active });
+  const g = a => { const el = e.target.closest(`[${a}]`); return el ? +el.getAttribute(a) : null; };
+  const find = id => all.find(x => x.id === id);
+  let id;
+  if ((id = g('data-tog')) !== null) { const q = find(id); const j = await api('questions/update', { id, active: !q.active });
     if (j.success) { q.active = !q.active; render(); } else toast('Could not change it'); }
-  if (d) { const q = all.find(x => x.id === +d.dataset.del); if (!confirm('Delete "' + (q.kind === 'verse' ? q.clue : q.answer) + '"?')) return;
-    const j = await api('questions/update', { id: q.id, delete: true });
-    if (j.success) { all = all.filter(x => x !== q); render(); } else toast('Could not delete it'); }
+  else if ((id = g('data-lvl')) !== null) { const q = find(id), next = LEVELS[(LEVELS.indexOf(q.level) + 1) % 3];
+    const j = await api('questions/update', { id, level: next }); if (j.success) { q.level = next; render(); } else toast('Could not change it'); }
+  else if ((id = g('data-edit')) !== null) { editing = id; render(); const f = $('eA') || $('eC'); if (f) f.focus(); }
+  else if (e.target.closest('[data-ecancel]')) { editing = null; render(); }
+  else if ((id = g('data-esave')) !== null) {
+    const edit = { level: $('eL').value, clue: $('eC').value }; if ($('eA')) edit.answer = $('eA').value; if ($('eB')) edit.book = $('eB').value;
+    const j = await api('questions/update', { id, edit }); if (!j.success) return toast(j.error);
+    editing = null; toast('Saved'); load(); }
+  else if ((id = g('data-del')) !== null) removeRows([find(id)]);
+};
+$('bulk').onclick = async e => {
+  const b = e.target.closest('[data-b]'); if (!b) return; const a = b.dataset.b, ids = [...sel], rows = all.filter(q => sel.has(q.id));
+  if (a === 'clear') { sel.clear(); return render(); }
+  if (a === 'del') { if (!confirm(`Delete ${ids.length} question${ids.length === 1 ? '' : 's'}? You can undo right after.`)) return; return removeRows(rows); }
+  const body = a === 'on' ? { ids, active: true } : a === 'off' ? { ids, active: false } : { ids, level: a };
+  const j = await api('questions/update', body); if (!j.success) return toast('Could not change them');
+  toast(`Updated ${ids.length}`); await load();
 };
 async function load(){
   const j = await api('questions');
   if (!j.success) { $('app').classList.add('hidden'); $('gateMsg').classList.remove('hidden');
     $('gateMsg').textContent = j.status === 403 ? 'This page is for admins only.' : j.status === 401 ? 'Open this page from the Telegram bot.' : 'Could not load. Try again.'; return; }
-  all = j.data; $('gateMsg').classList.add('hidden'); $('app').classList.remove('hidden'); render();
+  all = j.data; sel = new Set([...sel].filter(id => all.some(q => q.id === id))); $('gateMsg').classList.add('hidden'); $('app').classList.remove('hidden'); render();
 }
 // ---- competitions (inputs are Addis time, UTC+3, whatever the phone's zone is)
 const ADDIS = 3 * 3600e3;
@@ -225,7 +333,7 @@ function renderEvents(){
     const rows = e.board.map(r => `<div class="wr${r.excluded ? ' x' : ''}"><b style="width:26px">${r.place ? '#' + r.place : '—'}</b><span style="flex:1">${esc(r.avatar)} ${esc(r.name)} · ${r.points} pts · ${r.secs}s</span>
       ${e.announced ? '' : `<button class="btn light" style="height:32px;font-size:13px" data-ex="${e.id}:${r.uid}">${ex.has(String(r.uid)) ? 'Include' : 'Exclude'}</button>`}</div>`).join('');
     return `<div class="ev"><div class="row" style="justify-content:space-between;align-items:center"><b>${esc(e.title)}</b><span class="st ${st}">${st === 'live' ? 'LIVE' : st === 'soon' ? 'Upcoming' : e.announced ? 'Announced' : 'Ended'}</span></div>
-      <span class="muted">${fmt(e.starts_at)} → ${fmt(e.ends_at)}${e.prize ? ' · 🎁 ' + esc(e.prize) : ''}</span>
+      <span class="muted">${LV[e.level] ? LV[e.level][0] + ' ' + LV[e.level][1] + ' · ' : ''}${fmt(e.starts_at)} → ${fmt(e.ends_at)}${e.prize ? ' · 🎁 ' + esc(e.prize) : ''}</span>
       ${rows || '<span class="muted">No scores yet.</span>'}
       <div class="row" style="gap:8px">
         ${st === 'live' ? `<button class="btn light" data-end="${e.id}">End now</button>` : ''}
@@ -238,7 +346,7 @@ async function loadEvents(){ const j = await api('events'); if (j.success) { evs
 $('evCreate').onclick = async () => {
   const games = [...document.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value);
   const b = $('evCreate'); b.disabled = true;
-  const j = await api('events', { title: $('evT').value, prize: $('evP').value, starts_at: toUtc($('evS').value), ends_at: toUtc($('evE').value), games });
+  const j = await api('events', { title: $('evT').value, prize: $('evP').value, starts_at: toUtc($('evS').value), ends_at: toUtc($('evE').value), games, level: $('evL').value });
   b.disabled = false;
   if (j.success) { toast('Competition created'); $('evT').value = $('evP').value = ''; loadEvents(); } else toast(j.error);
 };
