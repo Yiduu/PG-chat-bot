@@ -23123,6 +23123,9 @@ def _verified_user(require_admin=False):
 
 @flask_app.route('/games')
 def games_page():
+    render = getattr(flask_app, 'games_render_page', None)   # games.html with the admin's wordings applied
+    if render:
+        return render()
     return send_from_directory(flask_app.static_folder, 'games.html')
 
 

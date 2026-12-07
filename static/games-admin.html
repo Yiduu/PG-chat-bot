@@ -66,6 +66,16 @@ textarea:focus,input:focus{outline:none;border-color:#C9A84C}
 .f textarea{min-height:64px;font-size:15px}.f select{height:42px;border:1px solid #DDD;border-radius:12px;padding:0 10px;font:inherit;background:#fff}
 .snack{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(92%,420px);background:#111;color:#fff;padding:10px 12px 10px 16px;border-radius:20px;font-size:14px;z-index:20;display:flex;gap:10px;align-items:center;justify-content:space-between}
 .snack button{height:34px;padding:0 14px;border-radius:17px;border:0;background:#FFC93C;font:inherit;font-weight:700;cursor:pointer}
+.tx{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid #F0F0F0}
+.tx.ch{background:#FFFBEA;margin:0 -8px;padding:10px 8px;border-radius:12px}
+.tx .row{flex-wrap:nowrap;align-items:center}
+.tx input{flex:1;min-width:0;height:42px;border:2px solid #E2E2E2;border-radius:12px;padding:0 12px;font:inherit;font-size:15px}
+.ctx{color:#8A8A8A;font-size:12px;line-height:1.35;word-break:break-word}
+.mb{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid #F0F0F0}
+.mb textarea{min-height:96px;font-size:15px}
+.chip{height:30px;padding:0 10px;border-radius:15px;border:0;background:#E7F3EC;color:#0E7A56;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.pv{background:#F5F5F5;border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.5;white-space:pre-wrap}
+details.msgbox{border:1px solid #EEE;border-radius:16px;padding:10px 12px}details.msgbox summary{font-weight:700;cursor:pointer}
 .f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}.f input{height:42px;border:1px solid #DDD;border-radius:12px;padding:0 12px;font:inherit;font-weight:400}
 </style>
 </head>
@@ -132,6 +142,17 @@ textarea:focus,input:focus{outline:none;border-color:#C9A84C}
       <div class="row" style="gap:14px;font-size:14px"><label><input type="checkbox" value="scramble" checked> ስም</label><label><input type="checkbox" value="verse" checked> ጥቅስ</label><label><input type="checkbox" value="memory" checked> ጥንድ</label></div>
       <button class="btn dark" id="evCreate">Create competition</button>
       <div id="evList" style="display:flex;flex-direction:column;gap:10px"></div>
+    </section>
+
+    <section class="card">
+      <h2>5 · Wordings ✍️</h2>
+      <p class="muted">Change any word players see. Type your own version and tap <b>Save</b>; players get it the next time they open the games. The grey line shows where the words appear. <span id="tCount"></span></p>
+      <details class="msgbox"><summary>📣 Channel post and winner messages</summary><div id="msgList"></div></details>
+      <input class="srch" id="tq" type="search" placeholder="Search words…" aria-label="Search words">
+      <label class="f">Where<select id="tg"><option value="">Everywhere</option></select></label>
+      <div id="tList"></div>
+      <button class="btn light hidden" id="tMore">Show more</button>
+      <button class="btn light" id="tResetAll">↺ Put every word back to the original</button>
     </section>
   </div>
 </div>
@@ -338,7 +359,7 @@ function renderEvents(){
       <div class="row" style="gap:8px">
         ${st === 'live' ? `<button class="btn light" data-end="${e.id}">End now</button>` : ''}
         ${st === 'done' && !e.announced && e.board.length ? `<button class="btn gold" data-ann="${e.id}">Announce winners</button>` : ''}
-        ${!e.board.length ? `<button class="btn light" data-delev="${e.id}">Delete</button>` : ''}
+        ${(st === 'done' || !e.board.length) ? `<button class="btn light" data-delev="${e.id}">🗑 Delete</button>` : ''}
       </div></div>`;
   }).join('') : '<span class="muted">No competitions yet.</span>';
 }
@@ -355,14 +376,59 @@ $('evList').onclick = async e => {
   let j;
   if (x) { const [id, user] = x.dataset.ex.split(':'); j = await api('events/update', { id: +id, action: 'exclude', user }); }
   else if (en) { if (!confirm('End this competition now?')) return; j = await api('events/update', { id: +en.dataset.end, action: 'end_now' }); }
-  else if (dl) { if (!confirm('Delete this competition?')) return; j = await api('events/update', { id: +dl.dataset.delev, action: 'delete' }); }
+  else if (dl) { const ee = evs.find(x => x.id === +dl.dataset.delev); const over = ee && Date.parse(ee.ends_at) <= Date.now();
+    if (!confirm(over ? 'Delete this finished competition? Players keep the points they earned.' : 'Delete this competition?')) return; j = await api('events/update', { id: +dl.dataset.delev, action: 'delete' }); }
   else if (an) { if (!confirm('Post the winners to the channel and message them? This can only be done once.')) return;
     j = await api('events/announce', { id: +an.dataset.ann });
     if (j.success) toast(`Posted${j.posted ? '' : ' (channel post failed)'} · ${j.messaged}/${j.winners} winners messaged`); }
   else return;
   if (!j.success) toast(j.error); loadEvents();
 };
-load(); loadEvents();
+// ---- wordings
+let TX = { ui: [], messages: [] }, tShown = 40;
+const SAMPLE = { title: 'የገና ውድድር', medal: '🥇', avatar: '🐑', name: 'ቸር', points: 150, place: 1, prize: '100 ብር' };
+const fill = t => String(t).replace(/\{(\w+)\}/g, (m, k) => k in SAMPLE ? SAMPLE[k] : m);
+const pvHtml = t => esc(fill(t)).replace(/&lt;(\/?)(b|i|u|code)&gt;/g, '<$1$2>');
+async function loadTexts(){ const j = await api('texts'); if (!j.success) return; TX = j;
+  const g = [...new Set(TX.ui.map(i => i.group))]; const cur = $('tg').value;
+  $('tg').innerHTML = '<option value="">Everywhere</option>' + g.map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('');
+  renderTexts(); renderMsgs(); }
+function renderTexts(){
+  const t = $('tq').value.trim().toLowerCase(), g = $('tg').value;
+  const rows = TX.ui.filter(i => (!g || i.group === g) && (!t || `${i.phrase} ${i.current} ${i.ctx}`.toLowerCase().includes(t)));
+  const n = TX.ui.filter(i => i.current).length + TX.messages.filter(m => m.current).length;
+  $('tCount').textContent = n ? `${n} changed so far.` : '';
+  $('tList').innerHTML = rows.slice(0, tShown).map(i => `<div class="tx${i.current ? ' ch' : ''}">
+      <span class="ctx">${esc(i.group)} · used ${i.count}× · …${esc(i.ctx)}…</span>
+      <div class="row"><input value="${esc(i.current || i.phrase)}" data-p="${esc(i.phrase)}" aria-label="Wording"><button class="mini" data-tsave>Save</button>${i.current ? '<button class="mini red" data-treset aria-label="Back to original">↺</button>' : ''}</div>
+      ${i.current ? `<span class="ctx">Original: ${esc(i.phrase)}</span>` : ''}</div>`).join('') || '<p class="muted">Nothing found.</p>';
+  $('tMore').classList.toggle('hidden', rows.length <= tShown);
+}
+function renderMsgs(){
+  $('msgList').innerHTML = TX.messages.map(m => { const v = m.current || m.default;
+    return `<div class="mb" data-k="${esc(m.key)}"><b>${esc(m.label)}</b>
+      <textarea>${esc(v)}</textarea>
+      <div class="row">${m.placeholders.map(p => `<button class="chip" data-ph="{${p}}">{${p}}</button>`).join('')}</div>
+      <div class="pv">${pvHtml(v)}</div>
+      <div class="row"><button class="btn dark" data-msave>Save</button>${m.current ? '<button class="btn light" data-mreset>↺ Original</button>' : ''}</div></div>`; }).join('');
+}
+async function saveText(key, text){ const j = await api('texts', { key, text }); if (!j.success) { toast(j.error); return false; }
+  const it = TX.ui.find(i => i.phrase === key) || TX.messages.find(i => i.key === key); if (it) it.current = j.current || ''; toast(j.current ? 'Saved ✓' : 'Back to original'); return true; }
+$('tq').oninput = () => { tShown = 40; renderTexts(); };
+$('tg').onchange = () => { tShown = 40; renderTexts(); };
+$('tMore').onclick = () => { tShown += 40; renderTexts(); };
+$('tList').onclick = async e => { const row = e.target.closest('.tx'); if (!row) return; const inp = row.querySelector('input');
+  if (e.target.closest('[data-tsave]')) { if (await saveText(inp.dataset.p, inp.value)) renderTexts(); }
+  else if (e.target.closest('[data-treset]')) { if (await saveText(inp.dataset.p, '')) renderTexts(); } };
+$('tList').onkeydown = async e => { if (e.key !== 'Enter' || !e.target.matches('.tx input')) return; if (await saveText(e.target.dataset.p, e.target.value)) renderTexts(); };
+$('msgList').oninput = e => { const b = e.target.closest('.mb'); if (b && e.target.matches('textarea')) b.querySelector('.pv').innerHTML = pvHtml(e.target.value); };
+$('msgList').onclick = async e => { const b = e.target.closest('.mb'); if (!b) return; const k = b.dataset.k, ta = b.querySelector('textarea');
+  const ph = e.target.closest('[data-ph]');
+  if (ph) { const a = ta.selectionStart, z = ta.selectionEnd; ta.value = ta.value.slice(0, a) + ph.dataset.ph + ta.value.slice(z); ta.focus(); ta.selectionStart = ta.selectionEnd = a + ph.dataset.ph.length; ta.dispatchEvent(new Event('input', { bubbles: true })); }
+  else if (e.target.closest('[data-msave]')) { if (await saveText(k, ta.value)) renderMsgs(); }
+  else if (e.target.closest('[data-mreset]')) { if (await saveText(k, '')) renderMsgs(); } };
+$('tResetAll').onclick = async () => { if (!confirm('Put EVERY word and message back to the original?')) return; const j = await api('texts', { reset_all: true }); toast(j.success ? 'All back to original' : j.error); loadTexts(); };
+load(); loadEvents(); loadTexts();
 })();
 </script>
 </body>
