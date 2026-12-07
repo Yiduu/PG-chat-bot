@@ -25,6 +25,7 @@ import json
 from datetime import datetime, timezone
 import os
 import random
+import re
 import uuid
 
 from flask import jsonify, request
@@ -55,6 +56,116 @@ LEVEL_WORDS = {'easy': 'easy', 'ቀላል': 'easy', 'medium': 'medium', 'መካ�
 LEVEL_MULT = {'easy': 1.0, 'medium': 1.5, 'hard': 2.0}      # points multiplier
 LEVEL_PAIRS = {'easy': 4, 'medium': 6, 'hard': 8}           # memory cards: pairs per level
 NEXT_LEVELS = {'easy': ('medium', 'hard'), 'medium': ('easy', 'hard'), 'hard': ('medium', 'easy')}
+
+
+
+# ---------------------------------------------------------------- wordings the admin can change
+# Every Amharic phrase in static/games.html is found automatically; the admin page lists them and stores
+# replacements in game_texts. The page is served with the replacements applied (see render_page).
+GE = 'ሀ-፿'
+_PHRASE = re.compile(f'[{GE}](?:[{GE}0-9 ፣።፤፥፦!?,.:·…\\-+%×✓]*[{GE}])?')
+SECTION_LABELS = {'hub': 'Home', 'profile': 'Profile', 'board': 'Leaderboard', 'event': 'Competition page',
+                  'scramble': 'Game · names', 'verse': 'Game · verses', 'memory': 'Game · memory', 'results': 'Results'}
+
+# Messages sent from the server (channel post, winner DM, errors). {name} placeholders are filled in.
+TEXT_DEFAULTS = {
+    'msg:channel_head': ('Channel post · title', '🏆 <b>{title}</b> — አሸናፊዎች!', ['title']),
+    'msg:channel_winner': ('Channel post · one winner line', '{medal} {avatar} {name} — {points} ነጥብ', ['medal', 'avatar', 'name', 'points', 'place']),
+    'msg:channel_prize': ('Channel post · prize line (only if a prize was set)', '🎁 ሽልማት: {prize}', ['prize']),
+    'msg:channel_foot': ('Channel post · last line', 'ለተሳተፋችሁ ሁሉ እናመሰግናለን! 🙏', []),
+    'msg:dm': ('Private message to each winner', '🎉 እንኳን ደስ አለዎት! በ<b>{title}</b> {medal} {place}ኛ ወጥተዋል ({points} ነጥብ)።\n\n🎁 {prize}\nአስተዳዳሪው ሽልማቱን ለመስጠት በዚህ ቦት በኩል ያገኝዎታል።',
+               ['title', 'medal', 'place', 'points', 'prize']),
+    'msg:not_open': ('Shown when a competition game is opened too late', 'ውድድሩ አሁን ክፍት አይደለም', []),
+    'msg:played': ('Shown when someone tries a competition game a second time', 'ይህን ጨዋታ በዚህ ውድድር ተጫውተዋል። አንድ ጊዜ ብቻ ነው።', []),
+}
+_TAGS = re.compile(r'</?(?:b|i|u|code)>')
+
+
+def _letters(p):
+    return sum(1 for ch in p if 'ሀ' <= ch <= '፟')
+
+
+def extract_phrases(html):
+    """Unique Amharic phrases in first-seen order: [{phrase, count, ctx, group}]."""
+    script_at = html.find('<script>')
+    found = {}
+    for m in _PHRASE.finditer(html):
+        ph = m.group(0)
+        if _letters(ph) < 2:
+            continue
+        if ph in found:
+            found[ph]['count'] += 1
+            continue
+        ls = html.rfind('\n', 0, m.start()) + 1
+        le = html.find('\n', m.end())
+        line = html[ls:le if le != -1 else len(html)]
+        at = m.start() - ls
+        lo = max(0, at - 45)
+        ctx = re.sub(r'\s+', ' ', line[lo:at + len(ph) + 45]).strip()
+        if m.start() < script_at or script_at == -1:
+            ids = re.findall(r'id="s-(\w+)"', html[:m.start()])
+            group = SECTION_LABELS.get(ids[-1], 'Other') if ids else 'Other'
+        elif 'toast(' in line:
+            group = 'Pop-up messages'
+        elif 'say(' in line:
+            group = "Lamb's speech"
+        elif 'sheet(' in line:
+            group = 'Dialogs'
+        else:
+            group = 'In-game text'
+        found[ph] = {'phrase': ph, 'count': 1, 'ctx': ctx, 'group': group}
+    return list(found.values())
+
+
+_alt_cache = {}
+
+
+def apply_phrases(text, phrases, overrides):
+    """Replace whole phrases (never inside a longer Amharic word) in a single pass, so replacements never cascade."""
+    if not overrides:
+        return text
+    key = tuple(sorted(phrases, key=len, reverse=True))
+    rx = _alt_cache.get(key)
+    if rx is None:
+        rx = re.compile(f'(?<![{GE}])(?:' + '|'.join(re.escape(x) for x in key) + f')(?![{GE}])')
+        if len(_alt_cache) > 8:
+            _alt_cache.clear()
+        _alt_cache[key] = rx
+    return rx.sub(lambda m: overrides.get(m.group(0), m.group(0)), text)
+
+
+def clean_replacement(t, allow_tags=False, multiline=False):
+    """Make admin-typed text safe to drop into HTML and JavaScript. Returns (text, error)."""
+    t = str(t or '').replace('\r', '')
+    if not multiline:
+        t = ' '.join(t.split())
+    else:
+        t = '\n'.join(x.rstrip() for x in t.strip().split('\n'))
+    t = t.replace("'", '’').replace('"', '”')           # straight quotes would break the page
+    if len(t) > (600 if multiline else 300):
+        return None, 'Too long'
+    if any(c in t for c in '`\\{}$') and not allow_tags:
+        return None, 'Please do not use these characters: ` \\ $ { }'
+    if not allow_tags and any(c in t for c in '<>&'):
+        return None, 'Please do not use < > &'
+    return t, None
+
+
+def check_template(key, text):
+    """Validate a server message template: only its own {placeholders}, and only simple Telegram tags."""
+    label, default, names = TEXT_DEFAULTS[key]
+    t, err = clean_replacement(text, allow_tags=True, multiline=True)
+    if err:
+        return None, err
+    for ph in re.findall(r'\{(\w*)\}', t):
+        if ph not in names:
+            return None, 'Unknown {' + ph + '}. You can use: ' + (', '.join('{' + n + '}' for n in names) or 'none')
+    if re.sub(r'\{\w*\}', '', t).count('{') or t.count('}') != len(re.findall(r'\{\w*\}', t)):
+        return None, 'Curly brackets must be a placeholder like {title}'
+    rest = _TAGS.sub('', t)
+    if '<' in rest or '>' in rest or '&' in rest:
+        return None, 'Only <b> <i> <u> <code> tags are allowed, and please do not use &'
+    return t, None
 
 
 def rounds(game, level):
@@ -129,6 +240,7 @@ SCHEMA = [
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_game_sessions_event ON game_sessions (user_id, game, event_id) "
     "WHERE event_id IS NOT NULL",
     "ALTER TABLE game_questions ADD COLUMN IF NOT EXISTS level TEXT",
+    "CREATE TABLE IF NOT EXISTS game_texts (phrase TEXT PRIMARY KEY, replacement TEXT NOT NULL)",
     "ALTER TABLE game_events ADD COLUMN IF NOT EXISTS level TEXT NOT NULL DEFAULT 'medium'",
 ]
 
@@ -411,6 +523,48 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
     def bad(msg, code=400):
         return jsonify({'success': False, 'error': msg}), code
 
+    # ---- wordings
+    def overrides():
+        ensure_schema()
+        return {r['phrase']: r['replacement'] for r in (db_fetch_all("SELECT phrase, replacement FROM game_texts") or [])}
+
+    _cat = {'mtime': None, 'html': '', 'items': []}
+
+    def page_catalog():
+        path = os.path.join(app.static_folder, 'games.html')
+        mt = os.path.getmtime(path)
+        if _cat['mtime'] != mt:
+            with open(path, encoding='utf-8') as f:
+                _cat['html'] = f.read()
+            _cat['items'] = extract_phrases(_cat['html'])
+            _cat['mtime'] = mt
+        return _cat['items']
+
+    def render_page():
+        """games.html with the admin's wordings applied. The file on disk is never changed."""
+        from flask import Response
+        try:
+            items = page_catalog()
+            ov = {k: v for k, v in overrides().items() if not k.startswith('msg:')}
+            html = apply_phrases(_cat['html'], [i['phrase'] for i in items], ov)
+        except Exception:
+            with open(os.path.join(app.static_folder, 'games.html'), encoding='utf-8') as f:
+                html = f.read()
+        return Response(html, mimetype='text/html', headers={'Cache-Control': 'no-cache'})
+
+    app.games_render_page = render_page
+
+    def esc_html(t):
+        return str(t).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+    def msg(key, ov=None, html=False, **vals):
+        """A server message: the admin's version if set, else the default; {placeholders} filled in."""
+        ov = overrides() if ov is None else ov
+        text = ov.get(key) or TEXT_DEFAULTS[key][1]
+        names = TEXT_DEFAULTS[key][2]
+        return re.sub(r'\{(\w+)\}', lambda m: (esc_html(vals[m.group(1)]) if html and m.group(1) in ('title', 'prize', 'name', 'avatar')
+                                                  else str(vals[m.group(1)])) if m.group(1) in names and m.group(1) in vals else m.group(0), text)
+
     def profile_row(uid):
         db_execute("INSERT INTO game_profiles (user_id) VALUES (%s) ON CONFLICT DO NOTHING", (uid,))
 
@@ -460,9 +614,9 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         if req.get('event'):
             ev = live_event()
             if not ev or game not in ev['games']:
-                return bad('ውድድሩ አሁን ክፍት አይደለም', 409)
+                return bad(msg('msg:not_open'), 409)
             if played_in(ev['id'], uid, game):
-                return bad('ይህን ጨዋታ በዚህ ውድድር ተጫውተዋል። አንድ ጊዜ ብቻ ነው።', 409)
+                return bad(msg('msg:played'), 409)
         if ev:                                    # same questions for everyone, shuffled order
             level = ev['level']
             rows = rows_by_ids(ev['questions'].get(game, []))
@@ -498,7 +652,7 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
                        "VALUES (%s,%s,%s,%s,%s)", (sid, uid, game, json.dumps(payload), ev['id'] if ev else None))
         except Exception:
             if ev and played_in(ev['id'], uid, game):   # lost a double-tap race
-                return bad('ይህን ጨዋታ በዚህ ውድድር ተጫውተዋል። አንድ ጊዜ ብቻ ነው።', 409)
+                return bad(msg('msg:played'), 409)
             raise
         return jsonify({'success': True, 'session_id': sid, 'questions': questions, 'pairs': pairs,
                         'event': ev['title'] if ev else None, 'level': level, 'mult': LEVEL_MULT[level]})
@@ -763,6 +917,41 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             return bad('Nothing to change')
         return jsonify({'success': True})
 
+    @app.route('/api/mini-app/games/admin/texts', methods=['GET', 'POST'])
+    def games_admin_texts():
+        uid, err = admin()
+        if err:
+            return err
+        ov = overrides()
+        if request.method == 'GET':
+            ui = [dict(i, current=ov.get(i['phrase'], '')) for i in page_catalog()]
+            messages = [{'key': k, 'label': v[0], 'default': v[1], 'current': ov.get(k, ''), 'placeholders': v[2]}
+                        for k, v in TEXT_DEFAULTS.items()]
+            return jsonify({'success': True, 'ui': ui, 'messages': messages,
+                            'changed': sum(1 for k in ov if k.startswith('msg:') or k in {i['phrase'] for i in page_catalog()})})
+        body = request.get_json(silent=True) or {}
+        if body.get('reset_all'):
+            db_execute("DELETE FROM game_texts")
+            return jsonify({'success': True})
+        key, text = body.get('key'), body.get('text', '')
+        if key in TEXT_DEFAULTS:
+            if not str(text).strip() or str(text).strip() == TEXT_DEFAULTS[key][1]:
+                db_execute("DELETE FROM game_texts WHERE phrase=%s", (key,))
+                return jsonify({'success': True, 'current': ''})
+            clean, why = check_template(key, text)
+        elif key in {i['phrase'] for i in page_catalog()}:
+            if not str(text).strip() or str(text).strip() == key:
+                db_execute("DELETE FROM game_texts WHERE phrase=%s", (key,))
+                return jsonify({'success': True, 'current': ''})
+            clean, why = clean_replacement(text)
+        else:
+            return bad('Unknown text', 404)
+        if why:
+            return bad(why)
+        db_execute("INSERT INTO game_texts (phrase, replacement) VALUES (%s,%s) "
+                   "ON CONFLICT (phrase) DO UPDATE SET replacement = EXCLUDED.replacement", (key, clean))
+        return jsonify({'success': True, 'current': clean})
+
     # ---------------- events (occasional competitions with a prize)
     @app.route('/api/mini-app/games/event', methods=['GET'])
     def games_event():
@@ -850,8 +1039,12 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         if act == 'end_now':
             db_execute(f"UPDATE game_events SET ends_at = LEAST(ends_at, {NOW_UTC}) WHERE id=%s", (ev['id'],))
         elif act == 'delete':
-            if db_fetch_one("SELECT 1 AS x FROM game_scores WHERE event_id=%s LIMIT 1", (ev['id'],)):
-                return bad('People already played this event. End it instead of deleting it.')
+            ended = db_fetch_one(f"SELECT 1 AS x FROM game_events WHERE id=%s AND ends_at <= {NOW_UTC}", (ev['id'],))
+            if not ended and db_fetch_one("SELECT 1 AS x FROM game_scores WHERE event_id=%s LIMIT 1", (ev['id'],)):
+                return bad('People are already playing this one. End it first, then you can delete it.')
+            # an ended competition can go: players keep the points they earned, they just stop being "competition" scores
+            db_execute("UPDATE game_scores SET event_id=NULL WHERE event_id=%s", (ev['id'],))
+            db_execute("UPDATE game_sessions SET event_id=NULL WHERE event_id=%s", (ev['id'],))
             db_execute("DELETE FROM game_events WHERE id=%s", (ev['id'],))
         elif act == 'exclude' and str(body.get('user', '')).isdigit():
             ex = set(ev['excluded'])
@@ -883,20 +1076,21 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         if not claimed:
             return bad('Winners were already announced')
         medal = {1: '🥇', 2: '🥈', 3: '🥉'}
-        esc = lambda t: str(t).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
-        lines = [f"🏆 <b>{esc(ev['title'])}</b> — አሸናፊዎች!", ""]
-        lines += [f"{medal[w['place']]} {esc(w['avatar'])} {esc(w['name'])} — {w['points']} ነጥብ" for w in winners]
+        ov = overrides()
+        lines = [msg('msg:channel_head', ov, True, title=ev['title']), ""]
+        lines += [msg('msg:channel_winner', ov, True, medal=medal[w['place']], avatar=w['avatar'], name=w['name'],
+                      points=w['points'], place=w['place']) for w in winners]
         if ev['prize']:
-            lines += ["", f"🎁 ሽልማት: {esc(ev['prize'])}"]
-        lines += ["", "ለተሳተፋችሁ ሁሉ እናመሰግናለን! 🙏"]
+            lines += ["", msg('msg:channel_prize', ov, True, prize=ev['prize'])]
+        lines += ["", msg('msg:channel_foot', ov, True)]
         posted = bool(channel_id) and bool((send_message(channel_id, "\n".join(lines)) or {}).get('ok'))
         dm_ok = 0
         for w in winners:
-            r = send_message(w['uid'], f"🎉 እንኳን ደስ አለዎት! በ<b>{esc(ev['title'])}</b> {medal[w['place']]} "
-                                       f"{w['place']}ኛ ወጥተዋል ({w['points']} ነጥብ)።\n\n"
-                                       f"🎁 {esc(ev['prize']) or 'ሽልማት'}\nአስተዳዳሪው ሽልማቱን ለመስጠት በዚህ ቦት በኩል ያገኝዎታል።")
+            r = send_message(w['uid'], msg('msg:dm', ov, True, title=ev['title'], medal=medal[w['place']], place=w['place'],
+                                           points=w['points'], prize=ev['prize'] or 'ሽልማት'))
             dm_ok += bool((r or {}).get('ok'))
         admins = db_fetch_all("SELECT user_id FROM users WHERE is_admin = TRUE") or []
+        esc = esc_html
         note = [f"🏆 {esc(ev['title'])} winners (to give prizes):"]
         note += [f"{medal[w['place']]} {esc(w['name'])} — {w['points']} pts — "
                  f"<a href=\"tg://user?id={w['uid']}\">open chat</a> · id <code>{w['uid']}</code>" for w in winners]
