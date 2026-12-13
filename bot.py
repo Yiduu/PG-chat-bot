@@ -2798,6 +2798,17 @@ def build_comment_keyboard(comment_id, post_id, likes, dislikes, laughs, reply_c
     return InlineKeyboardMarkup(rows)
 
 WEEKLY_BADGES = ["\U0001F947", "\U0001F948", "\U0001F949"]  # 🥇 🥈 🥉
+WEEKLY_TOP_N = 10  # names in the weekly announcement; only the first 3 get a medal badge
+
+
+def _weekly_rank_label(rank, badge):
+    """Medal for ranks that have one, otherwise the rank number."""
+    return badge or f"{rank}."
+
+
+def _weekly_sex_prefix(sex):
+    """'👨 ' or '👩 ' in front of a weekly winner's name; nothing for any other value."""
+    return f"{sex} " if sex in ('👨', '👩') else ""
 
 
 def _reaction_weight_case_sql(type_col):
@@ -4189,8 +4200,8 @@ def get_user_ratings_batch(user_ids):
             _rating_cache[key] = (fresh.get(key, 0), expires)
     return ratings
 
-def calculate_top_weekly_contributors(limit=3):
-    """Calculate top `limit` (default 3) users by aura points earned in the last 7 days."""
+def calculate_top_weekly_contributors(limit=WEEKLY_TOP_N):
+    """Calculate top `limit` (default WEEKLY_TOP_N) users by aura points earned in the last 7 days."""
     limit = max(1, min(int(limit), 5000))
     query = """
         SELECT 
@@ -4240,12 +4251,12 @@ def calculate_top_weekly_contributors(limit=3):
 def _persist_weekly_badges(top_users, today):
     """All DB work for award_weekly_badges in one worker-thread call: clear old badges,
     then write history + current badges for every winner with one round trip each
-    (execute_values) inside a single transaction. Returns [(user_id, name, points, badge)]."""
+    (execute_values) inside a single transaction. Returns [(user_id, name, points, badge, sex)]."""
     winners = []
     rows = []
-    for idx, user_data in enumerate(top_users[:len(WEEKLY_BADGES)]):
+    for idx, user_data in enumerate(top_users[:WEEKLY_TOP_N]):
         rank = idx + 1
-        badge = WEEKLY_BADGES[idx]
+        badge = WEEKLY_BADGES[idx] if idx < len(WEEKLY_BADGES) else ""
         winners.append((user_data['user_id'], user_data['weekly_points'], badge))
         rows.append((user_data['user_id'], today, rank, user_data['weekly_points'], badge))
 
@@ -4268,14 +4279,16 @@ def _persist_weekly_badges(top_users, today):
                     UPDATE users AS u SET weekly_badge = v.badge
                     FROM (VALUES %s) AS v(user_id, badge)
                     WHERE u.user_id = v.user_id
-                """, [(w[0], w[2]) for w in winners])
+                """, [(w[0], w[2]) for w in winners if w[2]])
                 cur.execute(
-                    "SELECT user_id, anonymous_name FROM users WHERE user_id = ANY(%s)",
+                    "SELECT user_id, anonymous_name, sex FROM users WHERE user_id = ANY(%s)",
                     ([w[0] for w in winners],)
                 )
-                names = {r['user_id']: r['anonymous_name'] for r in cur.fetchall()}
+                people = {r['user_id']: r for r in cur.fetchall()}
+                names = {uid: r['anonymous_name'] for uid, r in people.items()}
+                sexes = {uid: r['sex'] for uid, r in people.items()}
             else:
-                names = {}
+                names, sexes = {}, {}
         conn.commit()
     except Exception:
         if conn:
@@ -4288,7 +4301,7 @@ def _persist_weekly_badges(top_users, today):
 
     _invalidate_user_cache()   # weekly_badge changed for many users
     _leaderboard_cache_bust()  # leaderboard rows carry weekly_badge
-    return [(uid, names.get(uid) or "Contributor", points, badge) for uid, points, badge in winners]
+    return [(uid, names.get(uid) or "Contributor", points, badge, sexes.get(uid)) for uid, points, badge in winners]
 
 
 # ---- Premium weekly announcement ------------------------------------------------------
@@ -4315,11 +4328,16 @@ def _ann_emoji(emoji, premium=True):
 def build_weekly_announcement(winners, premium=True, week_end=None):
     """Original announcement text (no extra lines), with premium emoji on the title, the rank
     medals and the closing line.
-    winners: iterable of (name, points, badge_emoji) in rank order."""
+    winners: iterable of (name, points, badge_emoji, sex) in rank order."""
     import html as _html
     e = lambda x: _ann_emoji(x, premium)
-    lines = [f"{e(badge)} {_html.escape(str(name))} \u2013 {points} pts"
-             for name, points, badge in winners]
+    sx = lambda s: sex_html(s) if premium else s
+    lines = []
+    for rank, (name, points, badge, sex) in enumerate(winners, start=1):
+        prefix = _weekly_sex_prefix(sex)
+        if prefix:
+            prefix = f"{sx(sex)} "
+        lines.append(f"{e(_weekly_rank_label(rank, badge))} {prefix}{_html.escape(str(name))} \u2013 {points} pts")
     return (f"{e(chr(0x1F3C6))} <b>Weekly Top Contributors</b>\n\n" + "\n".join(lines) +
             f"\n\n{e(chr(0x1F389))} Congratulations! Thank you for being such a blessing to this community {e(chr(0x1F64F))}")
 
@@ -4353,8 +4371,8 @@ async def award_weekly_badges(context: ContextTypes.DEFAULT_TYPE):
             return summary
 
         winners_info = []
-        for user_id, name, points, badge_emoji in winners:
-            winners_info.append((name, points, badge_emoji))
+        for user_id, name, points, badge_emoji, sex in winners:
+            winners_info.append((name, points, badge_emoji, sex))
             summary['winners_count'] += 1
             
             # DM winner
@@ -5553,7 +5571,8 @@ async def weekly_test_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     for idx, user_data in enumerate(top_users):
         u = (await db_fetch_one_async("SELECT anonymous_name FROM users WHERE user_id = %s", (user_data['user_id'],)))
         name = u['anonymous_name'] if u else "Anonymous"
-        winners_info.append(f"{badges[idx]} {name} – {user_data['weekly_points']} pts")
+        rank_label = _weekly_rank_label(idx + 1, badges[idx] if idx < len(badges) else "")
+        winners_info.append(f"{rank_label} {_weekly_sex_prefix(user_data['sex'])}{name} – {user_data['weekly_points']} pts")
 
     text = "*Weekly Points (Last 7 days)*\n\n" + "\n".join(winners_info) + "\n\n_Admin only – no announcement sent._"
     await query.message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
@@ -5590,7 +5609,7 @@ async def weekly_last_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     
     winners_info = []
     for w in winners:
-        winners_info.append(f"{w['badge_emoji']} {w['anonymous_name']} – {w['points_earned']} pts")
+        winners_info.append(f"{_weekly_rank_label(w['rank'], w['badge_emoji'])} {_weekly_sex_prefix(w['sex'])}{w['anonymous_name']} – {w['points_earned']} pts")
     
     text = f"*Last Week's Winners* (week starting {last_date})\n\n" + "\n".join(winners_info)
     await query.message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
@@ -5669,7 +5688,8 @@ async def test_weekly_command(update: Update, context: ContextTypes.DEFAULT_TYPE
     for idx, user_data in enumerate(top_users):
         u = (await db_fetch_one_async("SELECT anonymous_name FROM users WHERE user_id = %s", (user_data['user_id'],)))
         name = u['anonymous_name'] if u else "Anonymous"
-        winners_info.append(f"{badges[idx]} {name} – {user_data['weekly_points']} pts")
+        rank_label = _weekly_rank_label(idx + 1, badges[idx] if idx < len(badges) else "")
+        winners_info.append(f"{rank_label} {_weekly_sex_prefix(user_data['sex'])}{name} – {user_data['weekly_points']} pts")
     text = "*Weekly Points (Last 7 days)*\n\n" + "\n".join(winners_info) + "\n\n_Admin only – no announcement sent._"
     await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
 
@@ -5701,7 +5721,7 @@ def get_last_week_winners():
     if not last_week or not last_week['last_date']: return None, []
     last_date = last_week['last_date']
     winners = db_fetch_all("""
-        SELECT r.points_earned, r.badge_emoji, u.anonymous_name
+        SELECT r.rank, r.points_earned, r.badge_emoji, u.anonymous_name, u.sex
         FROM weekly_rankings r
         JOIN users u ON r.user_id = u.user_id
         WHERE r.week_start = %s
