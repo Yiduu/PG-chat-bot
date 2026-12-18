@@ -4006,7 +4006,7 @@ def login_page():
                 </div>
             `;
             
-            fetch('/api/generate-token/' + userId)
+            fetch('/api/generate-token/' + userId, {headers: {'X-Telegram-Init-Data': tg.initData || ''}})
                 .then(r => r.json())
                 .then(data => {
                     if (data.success && data.token) {
@@ -4030,7 +4030,12 @@ def login_page():
 # Generate token for mini app (called by bot)
 @flask_app.route('/api/generate-token/<user_id>')
 def generate_token(user_id):
-    """Generate a token for mini app authentication"""
+    """Generate a token for mini app authentication.
+    SECURITY: this used to be open to anyone, so a stranger could mint a login token for ANY user
+    id (admins included). It now requires Telegram's signed initData for that same user."""
+    tg_user = _verify_tg_init_data(request.headers.get('X-Telegram-Init-Data', ''))
+    if str((tg_user or {}).get('id') or '') != str(user_id):
+        return jsonify({'success': False, 'error': 'Open the app from Telegram to sign in.'}), 401
     try:
         # Create JWT token that expires in 30 days
         token = jwt.encode(
@@ -14742,6 +14747,67 @@ async def ban_gate(update: Update, context: ContextTypes.DEFAULT_TYPE):
     raise ApplicationHandlerStop
 
 
+# ---- mini-app identity gate ----
+# The old mini-app routes trusted whatever user_id / admin_id / viewer_id / sender_id the browser
+# sent, so anyone who knew an admin's Telegram id (it is visible in profile deep links) could call
+# the admin endpoints, read private chats or act as any user. This gate proves who the caller is
+# (Telegram-signed initData, or the login JWT for browser sessions) and rejects any request whose
+# claimed id is somebody else's. MINI_APP_AUTH_MODE=log turns it into warn-only (kill switch).
+MINI_APP_AUTH_MODE = os.getenv('MINI_APP_AUTH_MODE', 'enforce').strip().lower()
+_AUTH_OPEN_PREFIXES = ('/api/mini-app/file/', '/api/mini-app/games/', '/api/mini-app/live-version')
+
+
+def _caller_from_credentials():
+    """Telegram id proven by signed initData or a valid login token; None if neither is valid."""
+    tg_user = _verify_tg_init_data(request.headers.get('X-Telegram-Init-Data', ''), max_age=7 * 86400)
+    uid = str((tg_user or {}).get('id') or '')
+    if uid.isdigit():
+        return uid
+    tok = request.headers.get('X-Auth-Token')
+    if tok:
+        try:
+            uid = str(jwt.decode(tok, TOKEN, algorithms=['HS256']).get('user_id') or '')
+            if uid.isdigit():
+                return uid
+        except jwt.InvalidTokenError:
+            pass
+    return None
+
+
+@flask_app.before_request
+def _mini_app_identity_gate():
+    path = request.path
+    if (not path.startswith('/api/mini-app/') or path.startswith(_AUTH_OPEN_PREFIXES)
+            or request.method == 'OPTIONS'):
+        return None
+    claimed = set()
+    for key in ('user_id', 'viewer_id', 'admin_id'):
+        claimed.add(request.args.get(key))
+    if request.is_json:
+        body = request.get_json(silent=True)
+        if isinstance(body, dict):
+            for key in ('user_id', 'sender_id', 'admin_id', 'viewer_id'):
+                claimed.add(body.get(key))
+    claimed.add(request.form.get('user_id') if request.form else None)
+    view_args = request.view_args or {}
+    if view_args.get('user_id') and (request.method in ('PUT', 'POST') or path.startswith('/api/mini-app/settings/')):
+        claimed.add(view_args['user_id'])
+    claimed = {str(c) for c in claimed if c and str(c).isdigit()}
+    if not claimed:
+        return None
+    caller = _caller_from_credentials()
+    if caller is not None and claimed == {caller}:
+        return None
+    detail = f"{request.method} {path} claimed={sorted(claimed)} proven={caller}"
+    if MINI_APP_AUTH_MODE != 'enforce':
+        logger.warning(f"mini-app identity gate (log only): {detail}")
+        return None
+    logger.warning(f"mini-app identity gate blocked: {detail}")
+    if caller is None:
+        return jsonify({'success': False, 'error': 'Open the app from Telegram to use this.'}), 401
+    return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+
+
 @flask_app.before_request
 def _mini_app_ban_gate():
     """Blocks banned users from every mini-app API call (reads and writes)."""
@@ -16509,8 +16575,16 @@ function showBanScreen(msg){
   o.innerHTML='<div><div style="font-size:44px;margin-bottom:12px">🚫</div><div style="font-size:20px;font-weight:700;margin-bottom:8px">Your account has been banned</div><div style="opacity:.75">'+esc(msg||'')+'</div></div>';
   document.body.appendChild(o);
 }
+function authHeaders(){
+  const h={};const tg=window.Telegram?.WebApp;
+  if(tg&&tg.initData)h['X-Telegram-Init-Data']=tg.initData;
+  const t=new URLSearchParams(location.search).get('token');
+  if(t)h['X-Auth-Token']=t;
+  return h;
+}
 async function api(path,opts={}){
-  const r=await fetch(API+path,{headers:{'Content-Type':'application/json'},...opts});
+  const headers=opts.headers?{...authHeaders(),...opts.headers}:{'Content-Type':'application/json',...authHeaders()};
+  const r=await fetch(API+path,{...opts,headers});
   const d=await r.json();if(d&&d.banned)showBanScreen(d.error);
   if(!r.ok||!d.success){const err=new Error(d.error||'Error');if(d&&d.needs_onboarding)err.needsOnboarding=true;throw err}return d;
 }
@@ -16531,6 +16605,7 @@ function uploadMedia(file, intent, onProg, reg){
     const x=new XMLHttpRequest();
     if(reg)reg(x);
     x.open('POST',API+'/api/mini-app/upload-media');
+    {const _ah=authHeaders();for(const k in _ah)x.setRequestHeader(k,_ah[k]);}
     x.timeout=120000;
     x.upload.onprogress=ev=>{if(onProg&&ev.lengthComputable)onProg(ev.loaded/ev.total)};
     x.onload=()=>{
@@ -16989,6 +17064,7 @@ function vrUpload(file, onProg, reg) { // same endpoint as uploadMedia, but repo
     fd.append('file', file); fd.append('user_id', UID); fd.append('intent', 'voice');
     const x = new XMLHttpRequest(); reg(x);
     x.open('POST', API + '/api/mini-app/upload-media');
+    { const _ah = authHeaders(); for (const k in _ah) x.setRequestHeader(k, _ah[k]); }
     x.upload.onprogress = ev => { if (ev.lengthComputable) onProg(ev.loaded / ev.total); };
     x.onload = () => {
       let d = {}; try { d = JSON.parse(x.responseText); } catch (_) {}
