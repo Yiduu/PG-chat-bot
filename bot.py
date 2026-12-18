@@ -886,6 +886,52 @@ def fire_and_forget(coro):
     except Exception:
         pass
 
+
+# ---------- instant button acknowledgement ----------
+# Telegram shows a spinner on a tapped button until answerCallbackQuery arrives, and most
+# branches of button_handler answered only AFTER their DB/network work. Two pieces fix that:
+#  1. CallbackQuery.answer is made "answer once": the first call goes to Telegram, any later call
+#     for the same tap is swallowed (a 2nd answer would otherwise raise BadRequest).
+#  2. instant_ack_gate (registered first, group -10) answers the tap right away. If the real
+#     handler hasn't answered within INSTANT_ACK_DELAY seconds, a blank answer stops the spinner;
+#     handlers that answer faster keep their own toast / alert text.
+from telegram import CallbackQuery
+INSTANT_ACK_DELAY = float(os.getenv('INSTANT_ACK_DELAY', '0.3'))
+_acked_queries = {}                       # callback_query.id -> monotonic time of first answer
+_orig_cq_answer = CallbackQuery.answer
+
+
+async def _answer_once(self, *args, **kwargs):
+    qid = self.id
+    if qid in _acked_queries:
+        return True
+    now = time.monotonic()
+    _acked_queries[qid] = now
+    if len(_acked_queries) > 5000:
+        for k in [k for k, t in list(_acked_queries.items()) if t < now - 120]:
+            _acked_queries.pop(k, None)
+    try:
+        return await _orig_cq_answer(self, *args, **kwargs)
+    except Exception:
+        _acked_queries.pop(qid, None)     # the answer never went out: allow a retry
+        raise
+
+
+CallbackQuery.answer = _answer_once
+
+
+async def instant_ack_gate(update, context):
+    q = update.callback_query
+    if q is None:
+        return
+    if (q.data or '').startswith('viewcomments_'):
+        fire_and_forget(q.answer("Loading comments..."))
+        return
+    asyncio.get_running_loop().call_later(
+        INSTANT_ACK_DELAY,
+        lambda: (q.id not in _acked_queries) and fire_and_forget(q.answer()))
+
+
 async def typing_animation(context, chat_id, duration=1):
     """Show typing indicator (does not wait; `duration` kept for compatibility)."""
     try:
@@ -917,13 +963,16 @@ async def replace_with_error(loading_msg, error_text):
 from psycopg2 import pool
 
 # Create a global connection pool (reuses DB connections instead of reconnecting every time)
+# psycopg2 CLOSES a returned connection whenever `minconn` are already idle. With minconn=2, every
+# comments page (4 parallel queries, then 4 more) opened brand-new TCP+TLS+auth connections to the
+# database and threw them away again. Keep enough warm connections for one page's fan-out.
+_DB_MIN_CONNECTIONS = int(os.getenv('DB_MIN_CONNECTIONS', '10'))
 try:
     db_pool = pool.ThreadedConnectionPool(
         # ThreadedConnectionPool, not SimpleConnectionPool: getconn/putconn are now
         # called concurrently from multiple threads (Flask's own thread, plus every
         # asyncio.to_thread worker), and SimpleConnectionPool isn't safe for that.
-        2, 20,  # min 2, max 20 connections - raised from 10 now that DB calls run
-                # concurrently instead of one-at-a-time on the event loop
+        _DB_MIN_CONNECTIONS, 20,  # min kept warm, max 20 connections
         dsn=DATABASE_URL,
         cursor_factory=RealDictCursor,
         connect_timeout=5,
@@ -14722,6 +14771,36 @@ def _mini_app_ban_gate():
     return None
 
 
+import httpx
+from telegram.request import HTTPXRequest
+
+
+class _WarmHTTPXRequest(HTTPXRequest):
+    """python-telegram-bot 20.3 builds its httpx client with httpx's default keepalive_expiry of
+    5 seconds, so after 5 idle seconds the next API call (the first tap's answer, the first comment)
+    paid a fresh TCP+TLS handshake to api.telegram.org. Keep idle connections open much longer."""
+    def _build_client(self):
+        lim = self._client_kwargs["limits"]
+        self._client_kwargs["limits"] = httpx.Limits(
+            max_connections=lim.max_connections,
+            max_keepalive_connections=lim.max_keepalive_connections,
+            keepalive_expiry=60.0)
+        return super()._build_client()
+
+
+async def keep_warm(context):
+    """Every 25s: touch several Telegram connections and several DB connections at once, so the
+    next real tap never waits on a handshake and dead idle DB connections are replaced early."""
+    try:
+        await asyncio.gather(*[context.bot.get_me() for _ in range(4)])
+    except Exception as e:
+        logger.warning(f"keep_warm telegram ping failed: {e}")
+    try:
+        await asyncio.to_thread(db_parallel, *[(lambda: db_fetch_one("SELECT 1")) for _ in range(8)])
+    except Exception as e:
+        logger.warning(f"keep_warm db ping failed: {e}")
+
+
 def main():
     # Initialize database before starting the bot
     try:
@@ -14746,14 +14825,14 @@ def main():
     # (e.g. a page that sends 10 comment messages) makes every other user wait. With it on, updates
     # run concurrently. Trade-off: two updates from the SAME user in the same instant can now
     # interleave (state lives in context.user_data), which the old strict ordering prevented.
-    from telegram.request import HTTPXRequest
-    _req = HTTPXRequest(connection_pool_size=32, connect_timeout=20, read_timeout=30, write_timeout=30, pool_timeout=30)
+    _req = _WarmHTTPXRequest(connection_pool_size=32, connect_timeout=20, read_timeout=30, write_timeout=30, pool_timeout=30)
     _upd_req = HTTPXRequest(connection_pool_size=4, connect_timeout=20, read_timeout=30, write_timeout=30, pool_timeout=30)
     app = (Application.builder().token(TOKEN)
            .request(_req).get_updates_request(_upd_req)
            .concurrent_updates(True).post_init(set_bot_commands).build())
     
     # Add your handlers
+    app.add_handler(CallbackQueryHandler(instant_ack_gate), group=-10)   # answers every button tap first
     # Admin helper: send a premium emoji to the bot to get its custom_emoji_id (own group, never blocks others)
     app.add_handler(MessageHandler(filters.Entity("custom_emoji"), emoji_id_helper), group=-5)
     app.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/buildemojipack") & filters.ChatType.PRIVATE, build_emoji_pack), group=-4)
@@ -14834,6 +14913,8 @@ def main():
     if job_queue:
         # Check if already scheduled to avoid duplicates
         existing_jobs = job_queue.jobs()
+        if not any(j.name == "keep_warm" for j in existing_jobs):
+            job_queue.run_repeating(keep_warm, interval=25, first=5, name="keep_warm")
         if not any(j.name == "weekly_badges" for j in existing_jobs):
             job_queue.run_daily(
                 award_weekly_badges,
