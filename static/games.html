@@ -461,32 +461,35 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
 <!-- mascot: Lami the lamb (same render as the poster) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="lamb" viewBox="0 0 200 220">
-    <image href="/static/images/lami.webp" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
+    <image href="/static/images/lami.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
   </symbol>
   <symbol id="lamb-joy" viewBox="0 0 200 220">
-    <image href="/static/images/lami-joy.webp" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
+    <image href="/static/images/lami-joy.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
   </symbol>
   <symbol id="lamb-wink" viewBox="0 0 200 220">
-    <image href="/static/images/lami-wink.webp" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
+    <image href="/static/images/lami-wink.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
   </symbol>
   <symbol id="lamb-sad" viewBox="0 0 200 220">
-    <image href="/static/images/lami-sad.webp" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
+    <image href="/static/images/lami-sad.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
   </symbol>
   <symbol id="lamb-wow" viewBox="0 0 200 220">
-    <image href="/static/images/lami-wow.webp" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
+    <image href="/static/images/lami-wow.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
   </symbol>
   <symbol id="lamb-think" viewBox="0 0 200 220">
-    <image href="/static/images/lami-think.webp" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
+    <image href="/static/images/lami-think.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
   </symbol>
   <symbol id="lamb-sleep" viewBox="0 0 200 220">
-    <image href="/static/images/lami-sleep.webp" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
+    <image href="/static/images/lami-sleep.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
   </symbol>
-  <symbol id="c-scr" viewBox="0 0 200 220"><use href="#lamb"/></symbol>
-  <symbol id="c-verse" viewBox="0 0 200 220"><use href="#lamb"/></symbol>
-  <symbol id="c-memory" viewBox="0 0 200 220"><use href="#lamb"/></symbol>
-  <symbol id="c-dove" viewBox="0 0 200 220"><use href="#lamb"/></symbol>
-  <symbol id="c-whale" viewBox="0 0 200 220"><use href="#lamb"/></symbol>
-  <symbol id="c-rooster" viewBox="0 0 200 220"><use href="#lamb"/></symbol>
+  <symbol id="lamb-cheers" viewBox="0 0 200 220">
+    <image href="/static/images/lami-cheers.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMax meet"/>
+  </symbol>
+  <symbol id="c-scr" viewBox="0 0 200 220"><image href="/static/images/icon-scramble.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMid meet"/></symbol>
+  <symbol id="c-verse" viewBox="0 0 200 220"><image href="/static/images/icon-verse.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMid meet"/></symbol>
+  <symbol id="c-memory" viewBox="0 0 200 220"><image href="/static/images/icon-memory.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMid meet"/></symbol>
+  <symbol id="c-dove" viewBox="0 0 200 220"><image href="/static/images/icon-dove.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMid meet"/></symbol>
+  <symbol id="c-whale" viewBox="0 0 200 220"><image href="/static/images/icon-whale.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMid meet"/></symbol>
+  <symbol id="c-rooster" viewBox="0 0 200 220"><image href="/static/images/icon-rooster.webp?v=2" x="0" y="0" width="200" height="220" preserveAspectRatio="xMidYMid meet"/></symbol>
 </svg>
 
 <div class="app">
@@ -1113,7 +1116,7 @@ $('vCheck').onclick = () => Verse.check();
 
 
 // ---------- Lami's reactions: a different face and movement for each event ----------
-['', '-joy', '-wink', '-sad', '-wow', '-think', '-sleep'].forEach(f => { new Image().src = '/static/images/lami' + f + '.webp'; });
+['', '-joy', '-wink', '-sad', '-wow', '-think', '-sleep', '-cheers'].forEach(f => { new Image().src = '/static/images/lami' + f + '.webp?v=2'; });
 const faceTimers = new WeakMap();
 function react(el, face, move, ms = 2200){
   if (typeof el === 'string') el = $(el);
@@ -1163,7 +1166,7 @@ Memory.tap = function(i){
 document.addEventListener('click', e => {
   const t = s => e.target.closest(s);
   if (t('#scHint, #vHint')) buddy('think', 'tilt');
-  else if (t('#claimGift, #claimDay')) setTimeout(() => lami('joy', 'spin', 2400), 50);
+  else if (t('#claimGift, #claimDay')) setTimeout(() => lami('cheers', 'jump', 2400), 50);
   else if (t('#freeGems')) setTimeout(() => lami('wink', 'jump'), 50);
   else if (t('#refill')) { const ok = gems >= 10; setTimeout(() => lami(ok ? 'joy' : 'sad', ok ? 'pop' : 'shake'), 50); }
 }, true);
