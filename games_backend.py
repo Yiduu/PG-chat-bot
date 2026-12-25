@@ -17,6 +17,9 @@ Design rules
     avatar_emoji), so renames show up immediately.
   * Questions are served without answers. Each round is checked by the server (/check), hints come
     from the server (/hint), and /submit only totals what the server itself recorded.
+  * Memory cards are dealt face down and stay on the server: each flip is a request (/flip), and the
+    server counts the moves.
+  * Players get questions they have not seen first, then the ones seen longest ago.
   * Gems, hearts, the daily gift and the 7-day streak stay client-side conveniences. They never
     touch leaderboard points.
 """
@@ -177,7 +180,7 @@ GAMES = ('scramble', 'memory', 'verse')
 PTS_SCRAMBLE, PTS_SCRAMBLE_HINT = 20, 15
 PTS_VERSE, PTS_VERSE_HINT = 40, 25     # 25 when the verse needed a retry or a hint
 MEMORY_MAX, MEMORY_MIN = 60, 20
-MIN_SECS_PER_ROUND = 2            # faster than this is a bot
+MIN_SECS_PER_ROUND = 1            # faster than this is a bot
 SESSION_TTL_MIN = 30
 DAILY_PLAY_CAP = 30               # finished games per user per day that can earn points
 MAX_TRIES = 60                    # wrong guesses per question before the server stops answering
@@ -242,9 +245,21 @@ SCHEMA = [
     "ALTER TABLE game_questions ADD COLUMN IF NOT EXISTS level TEXT",
     "CREATE TABLE IF NOT EXISTS game_texts (phrase TEXT PRIMARY KEY, replacement TEXT NOT NULL)",
     "ALTER TABLE game_events ADD COLUMN IF NOT EXISTS level TEXT NOT NULL DEFAULT 'medium'",
+    """CREATE TABLE IF NOT EXISTS game_seen (
+        user_id TEXT NOT NULL,
+        question_id INTEGER NOT NULL,
+        seen_at TIMESTAMP NOT NULL DEFAULT LOCALTIMESTAMP,
+        PRIMARY KEY (user_id, question_id)
+    )""",
+    "ALTER TABLE game_sessions ADD COLUMN IF NOT EXISTS daily_date DATE",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_game_sessions_daily ON game_sessions (user_id, daily_date) "
+    "WHERE daily_date IS NOT NULL",
 ]
 
 WEEK_START_SQL = "date_trunc('week', LOCALTIMESTAMP)::date"
+DAILY_MULT = 2.0            # the once-a-day challenge is worth double
+SPEED_BONUS_MAX = 0.5       # up to +50% for a fast finish
+SPEED_PAR = {'scramble': 30, 'verse': 60, 'memory': 10}   # seconds per name, verse or pair; slower earns no bonus
 
 
 # ------------------------------------------------------------------ pure helpers (unit-testable)
@@ -366,6 +381,63 @@ def score_memory(moves, pairs=MEMORY_PAIRS):
     return max(MEMORY_MIN, MEMORY_MAX - (moves - pairs) * 2)
 
 
+def freshest_first(rows, seen):
+    """Random order, but never-seen questions come first and then the ones seen longest ago.
+    seen maps question id -> when this player last got it."""
+    rows = list(rows)
+    random.shuffle(rows)
+    return sorted(rows, key=lambda r: (r['id'] in seen, seen.get(r['id']) or datetime.min))
+
+
+def scramble(seq):
+    """A shuffle that does not give the answer away: never the original order, and (from 4 pieces up)
+    at most one piece left in its own place or still followed by its original neighbour."""
+    seq = list(seq)
+    n = len(seq)
+    if len(set(seq)) < 2:
+        return seq
+    follows = set(zip(seq, seq[1:]))
+    limit = 1 if n >= 4 else 2
+    best, best_score = None, None
+    for _ in range(200):
+        out = random.sample(seq, n)
+        if out == seq:
+            continue
+        score = sum(a == b for a, b in zip(out, seq))
+        if n >= 3:
+            score += sum(pair in follows for pair in zip(out, out[1:]))
+        if score <= limit:
+            return out
+        if best is None or score < best_score:
+            best, best_score = out, score
+    return best or seq[::-1]
+
+
+def speed_bonus(game, pts, solved, secs):
+    """Up to SPEED_BONUS_MAX extra for finishing fast. It fades evenly to nothing at the par time.
+    Par grows only with what was actually solved, so skipping does not buy a bonus."""
+    par = SPEED_PAR[game] * solved
+    if par <= 0 or secs >= par:
+        return 0
+    return int(round(pts * SPEED_BONUS_MAX * (1 - secs / par)))
+
+
+def build_deck(pairs):
+    """Shuffled face-down cards: one name card and one story card per pair."""
+    deck = [{'kind': 'P', 'pair': i, 'text': name} for i, (name, _) in enumerate(pairs)]
+    deck += [{'kind': 'S', 'pair': i, 'text': story} for i, (_, story) in enumerate(pairs)]
+    random.shuffle(deck)
+    return deck
+
+
+def cards_match(a, b, stories):
+    """A name card and a story card whose text belongs to that name. Comparing the story text means
+    two pairs with the same story can be matched either way round."""
+    if a['kind'] == b['kind']:
+        return False
+    return stories[a['pair']] == stories[b['pair']]
+
+
 def event_standings(rows, excluded=()):
     """rows: best run per (user, game) as dicts {user_id, points, secs}. Event score = sum of each
     player's best score per game (replaying the same fixed questions cannot farm points); ties go to
@@ -429,16 +501,29 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
                 ids.update(lst)
         return ids
 
-    def pick(kind, level, n, hold=()):
-        """n random questions of this level; tops up from the nearest levels, and last of all from `hold`."""
+    def seen_by(uid):
+        rows = db_fetch_all("SELECT question_id, seen_at FROM game_seen WHERE user_id=%s", (uid,)) or []
+        return {r['question_id']: r['seen_at'] for r in rows}
+
+    def mark_seen(uid, ids):
+        ids = [i for i in ids if i > 0]
+        if ids:
+            db_execute("INSERT INTO game_seen (user_id, question_id) SELECT %s, unnest(%s::int[]) "
+                       "ON CONFLICT (user_id, question_id) DO UPDATE SET seen_at = LOCALTIMESTAMP", (uid, ids))
+
+    def pick(kind, level, n, hold=(), seen=None):
+        """n random questions of this level, unseen ones first; tops up from the nearest levels,
+        and last of all from `hold`."""
         allrows, out = bank(kind), []
         for held in (False, True):
             for lv in (level,) + NEXT_LEVELS[level]:
                 grp = [r for r in allrows if r['level'] == lv and ((r['id'] in hold) == held)]
-                random.shuffle(grp)
-                out += grp[:n - len(out)]
+                out += freshest_first(grp, seen or {})[:n - len(out)]
                 if len(out) >= n:
-                    return out
+                    break
+            if len(out) >= n:
+                break
+        random.shuffle(out)     # otherwise the order would always go level by level
         return out
 
     def event_row(where, params=(), order='starts_at'):
@@ -458,6 +543,17 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
     def live_event():
         return event_row(f"starts_at <= {NOW_UTC} AND ends_at > {NOW_UTC}")
 
+    def daily_row():
+        """Today's name question, the same for everyone. Competition questions are never used."""
+        prot = protected_ids()
+        rows = [r for r in bank('name') if r['id'] not in prot]
+        if not rows:
+            return None
+        # every question comes up once per cycle, in an order nobody can guess from the question list
+        cycle, day = divmod(db_fetch_one("SELECT (CURRENT_DATE - DATE '2024-01-01') AS d")['d'], len(rows))
+        random.Random(f"{os.getenv('SECRET_KEY', '')}:{cycle}").shuffle(rows)
+        return rows[day]
+
     def rows_by_ids(ids):
         if not ids:
             return []
@@ -465,6 +561,7 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         return [dict(r) for r in rows]
 
     def standings(ev):
+        bank_abandoned(ev)
         rows = db_fetch_all("""SELECT DISTINCT ON (user_id, game) user_id, game, points, secs
                                FROM game_scores WHERE event_id=%s
                                ORDER BY user_id, game, points DESC, secs ASC""", (ev['id'],)) or []
@@ -492,14 +589,6 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
                 'starts_at': ev['starts_at'].isoformat() + 'Z', 'ends_at': ev['ends_at'].isoformat() + 'Z',
                 'announced': ev['announced_at'] is not None, 'level': ev['level']}
 
-    def scrambled(seq):
-        out = seq[:]
-        for _ in range(20):
-            if len(out) < 2 or out != seq:
-                break
-            random.shuffle(out)
-        return out
-
     def who():
         uid, err = verified_user(require_admin=not public)
         if not err:
@@ -507,7 +596,7 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         return uid, err
 
     def load_session(sid, uid):
-        row = db_fetch_one("""SELECT game, payload, finished,
+        row = db_fetch_one("""SELECT game, payload, finished, event_id,
                                      EXTRACT(EPOCH FROM (LOCALTIMESTAMP - started_at))::int AS elapsed
                               FROM game_sessions
                               WHERE session_id=%s AND user_id=%s
@@ -517,8 +606,40 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             return None, None
         return row, json.loads(row['payload'])
 
-    def save_payload(sid, p):
-        db_execute("UPDATE game_sessions SET payload=%s WHERE session_id=%s", (json.dumps(p), sid))
+    def save_payload(sid, p, old):
+        """False when another request changed the session first (double taps, parallel calls)."""
+        return bool(db_fetch_one("UPDATE game_sessions SET payload=%s WHERE session_id=%s AND payload=%s "
+                                 "AND finished = FALSE RETURNING session_id", (json.dumps(p), sid, old)))
+
+    def event_closed(event_id):
+        return bool(event_id) and not db_fetch_one(
+            f"SELECT 1 AS x FROM game_events WHERE id=%s AND ends_at > {NOW_UTC}", (event_id,))
+
+    def record_score(uid, game, pts, correct, total, secs, event_id, started_at=None):
+        profile_row(uid)
+        if pts:
+            week = "date_trunc('week', COALESCE(%s, LOCALTIMESTAMP))::date"
+            db_execute(f"INSERT INTO game_scores (user_id, game, points, correct, total, secs, week_start, event_id) "
+                       f"VALUES (%s,%s,%s,%s,%s,%s,{week},%s)",
+                       (uid, game, pts, correct, total, secs, started_at, event_id))
+        db_execute("UPDATE game_profiles SET total_points = total_points + %s, games_played = games_played + 1 "
+                   "WHERE user_id=%s", (pts, uid))
+
+    def bank_abandoned(ev):
+        """A competition game that was quit half way still counts what the player had solved. Runs once the
+        session can no longer be finished (its time ran out, or the competition is over)."""
+        rows = db_fetch_all(f"""UPDATE game_sessions SET finished = TRUE
+                WHERE event_id=%s AND finished = FALSE
+                  AND (started_at <= LOCALTIMESTAMP - make_interval(mins => %s)
+                       OR EXISTS (SELECT 1 FROM game_events WHERE id=%s AND ends_at <= {NOW_UTC}))
+                RETURNING user_id, game, payload, started_at""", (ev['id'], SESSION_TTL_MIN, ev['id'])) or []
+        for r in rows:
+            p = json.loads(r['payload'])
+            solved = p.get('solved') or {}
+            if solved:
+                pts = int(round(sum(solved.values()) * LEVEL_MULT.get(p.get('level'), 1.0)))
+                record_score(r['user_id'], r['game'], pts, len(solved), len(p.get('picked', [])),
+                             p.get('last', SESSION_TTL_MIN * 60), ev['id'], r['started_at'])
 
     def bad(msg, code=400):
         return jsonify({'success': False, 'error': msg}), code
@@ -594,12 +715,48 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
                  week_points=int(week['pts']), week_rank=int(rank['r']) if rank else None)
         return jsonify({'success': True, 'data': p})
 
+    def public_question(game, row):
+        """One round as sent to the player (scrambled, without the answer) and its answer."""
+        if game == 'scramble':
+            ans = name_letters(row['answer'])
+            return {'letters': scramble(ans), 'clue': row['clue'], 'book': row['book']}, ans
+        ans = verse_words(row['answer'])
+        return {'ref': row['clue'], 'words': scramble(ans)}, ans
+
+    def start_daily(uid):
+        """One scored try a day. Leaving before the end just resumes the same try later."""
+        row = daily_row()
+        if not row:
+            return bad('No questions yet. Ask an admin to add some.', 503)
+        old = db_fetch_one("SELECT session_id, payload, finished FROM game_sessions "
+                           "WHERE user_id=%s AND daily_date=CURRENT_DATE", (uid,))
+        if old and old['finished']:
+            return bad("You've done today's challenge. Come back tomorrow!", 409)
+        question, ans = public_question('scramble', row)
+        if old:
+            sid, p = old['session_id'], json.loads(old['payload'])
+            question['letters'] = scramble(p['answers'][0])
+            question.update(clue=p['clue'], book=p['book'])
+            db_execute("UPDATE game_sessions SET started_at=LOCALTIMESTAMP WHERE session_id=%s", (sid,))
+        else:
+            sid = uuid.uuid4().hex
+            p = {'picked': [row['id']], 'answers': [ans], 'solved': {}, 'hinted': [], 'tries': {},
+                 'event_id': None, 'level': 'daily', 'clue': row['clue'], 'book': row['book']}
+            db_execute("INSERT INTO game_sessions (session_id, user_id, game, payload, daily_date) "
+                       "VALUES (%s,%s,'scramble',%s,CURRENT_DATE) ON CONFLICT DO NOTHING", (sid, uid, json.dumps(p)))
+            mark_seen(uid, [row['id']])
+        return jsonify({'success': True, 'session_id': sid, 'questions': [question], 'solved': list(p['solved']),
+                        'event': None, 'level': 'daily', 'mult': DAILY_MULT})
+
     @app.route('/api/mini-app/games/start', methods=['POST'])
     def games_start():
         uid, err = who()
         if err:
             return err
-        game = (request.get_json(silent=True) or {}).get('game')
+        req = request.get_json(silent=True) or {}
+        if req.get('daily'):
+            return start_daily(uid)
+        game = req.get('game')
         if game not in GAMES:
             return bad('Unknown game')
         n = db_fetch_one("SELECT COUNT(*) AS n FROM game_sessions WHERE user_id=%s "
@@ -609,7 +766,6 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
 
         questions, picked, answers, pairs = [], [], [], []
         ev = None
-        req = request.get_json(silent=True) or {}
         level = req.get('level') if req.get('level') in LEVELS else 'medium'
         if req.get('event'):
             ev = live_event()
@@ -623,30 +779,30 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             random.shuffle(rows)
         else:
             # practice games avoid questions saved for a current or upcoming competition
-            rows = pick(GAME_KIND[game], level, rounds(game, level), protected_ids())
-        if game == 'scramble':
-            for r in rows:
-                ans = name_letters(r['answer'])
-                picked.append(r['id']); answers.append(ans)
-                questions.append({'letters': scrambled(ans), 'clue': r['clue'], 'book': r['book']})
-        elif game == 'verse':
-            for r in rows:
-                ans = verse_words(r['answer'])
-                picked.append(r['id']); answers.append(ans)
-                questions.append({'ref': r['clue'], 'words': scrambled(ans)})
-        else:
+            rows = pick(GAME_KIND[game], level, rounds(game, level), protected_ids(), seen_by(uid))
+        if game == 'memory':
             want = len(rows) if ev else rounds('memory', level)
             if len(rows) < want:                  # top up from the built-in pairs
                 used = {r['answer'] for r in rows}
                 rows = list(rows) + [{'id': -i, 'answer': a, 'clue': b} for i, (a, b) in enumerate(PAIRS, 1)
                                      if a not in used][:want - len(rows)]
-            pairs = [[str(r['id']), r['answer'], r['clue']] for r in rows[:want]]
-        if game != 'memory' and not questions:
+            rows = rows[:want]
+            picked = [r['id'] for r in rows]
+            pairs = [[r['answer'], r['clue']] for r in rows]
+        else:
+            for r in rows:
+                question, ans = public_question(game, r)
+                picked.append(r['id']); answers.append(ans); questions.append(question)
+        if not picked:
             return bad('No questions yet. Ask an admin to add some.', 503)
 
         sid = uuid.uuid4().hex
         payload = {'picked': picked, 'answers': answers, 'solved': {}, 'hinted': [], 'tries': {},
-                   'event_id': ev['id'] if ev else None, 'level': level, 'pairs_n': len(pairs)}
+                   'event_id': ev['id'] if ev else None, 'level': level}
+        cards = 0
+        if game == 'memory':
+            payload.update(deck=build_deck(pairs), stories=[b for _, b in pairs], matched=[], open=None, moves=0)
+            cards = len(payload['deck'])
         try:
             db_execute("INSERT INTO game_sessions (session_id, user_id, game, payload, event_id) "
                        "VALUES (%s,%s,%s,%s,%s)", (sid, uid, game, json.dumps(payload), ev['id'] if ev else None))
@@ -654,8 +810,43 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             if ev and played_in(ev['id'], uid, game):   # lost a double-tap race
                 return bad(msg('msg:played'), 409)
             raise
-        return jsonify({'success': True, 'session_id': sid, 'questions': questions, 'pairs': pairs,
+        mark_seen(uid, picked)
+        return jsonify({'success': True, 'session_id': sid, 'questions': questions, 'cards': cards,
                         'event': ev['title'] if ev else None, 'level': level, 'mult': LEVEL_MULT[level]})
+
+    @app.route('/api/mini-app/games/flip', methods=['POST'])
+    def games_flip():
+        """Turns one memory card over. The second card of a turn counts as a move and is judged here."""
+        uid, err = who()
+        if err:
+            return err
+        body = request.get_json(silent=True) or {}
+        sess, p = load_session(body.get('session_id'), uid)
+        if not sess or sess['game'] != 'memory' or 'deck' not in p:
+            return bad('Game expired or already submitted')
+        if event_closed(sess['event_id']):
+            return bad(msg('msg:not_open'), 409)
+        i = body.get('card')
+        if type(i) is not int or not 0 <= i < len(p['deck']) or i in p['matched'] or i == p['open']:
+            return bad('Bad card')
+        old = sess['payload']
+        card = p['deck'][i]
+        out = {'success': True, 'card': i, 'kind': card['kind'], 'text': card['text']}
+        if p['open'] is None:
+            p['open'] = i
+        else:
+            first, p['open'] = p['open'], None
+            p['moves'] += 1
+            if p['moves'] >= 500:
+                return bad('Too many tries', 429)
+            match = cards_match(p['deck'][first], card, p['stories'])
+            if match:
+                p['matched'] += [first, i]
+            out.update(first=first, match=match, done=len(p['matched']) == len(p['deck']))
+        out['moves'] = p['moves']
+        if not save_payload(body['session_id'], p, old):
+            return bad('One card at a time', 409)
+        return jsonify(out)
 
     def read_round(uid, body):
         """Shared by /check and /hint: returns (sess, payload, q, error_response)."""
@@ -676,6 +867,9 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         sess, p, q, e = read_round(uid, body)
         if e:
             return e
+        if event_closed(sess['event_id']):
+            return bad(msg('msg:not_open'), 409)
+        old = sess['payload']
         answer = body.get('answer')
         if not _is_str_list(answer):
             return bad('Bad answer')
@@ -690,9 +884,12 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             assisted = q in p['hinted'] or (game == 'verse' and tries > 1)
             pts = round_points(game, assisted)
             p['solved'][str(q)] = pts
-            save_payload(body['session_id'], p)
+            p['last'] = max(1, int(sess['elapsed']))     # tie-break time if the game is never finished
+            if not save_payload(body['session_id'], p, old):
+                return bad('Try again', 409)
             return jsonify({'success': True, 'ok': True, 'points': pts})
-        save_payload(body['session_id'], p)
+        if not save_payload(body['session_id'], p, old):
+            return bad('Try again', 409)
         return jsonify({'success': True, 'ok': False, 'points': 0})
 
     @app.route('/api/mini-app/games/hint', methods=['POST'])
@@ -714,7 +911,8 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             return bad('Nothing to hint')
         if q not in p['hinted']:
             p['hinted'].append(q)
-            save_payload(body['session_id'], p)
+            if not save_payload(body['session_id'], p, sess['payload']):
+                return bad('Try again', 409)
         return jsonify({'success': True, 'pos': pos, 'value': correct[pos]})
 
     @app.route('/api/mini-app/games/submit', methods=['POST'])
@@ -724,6 +922,10 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             return err
         body = request.get_json(silent=True) or {}
         sid = str(body.get('session_id') or '')
+        open_sess, open_p = load_session(sid, uid)
+        if open_sess and open_sess['game'] == 'memory' and 'deck' in open_p \
+                and len(open_p['matched']) < len(open_p['deck']):
+            return bad('Find all the pairs first')
         # claim the session atomically: a session can be scored exactly once
         sess = db_fetch_one("""UPDATE game_sessions SET finished = TRUE
                                WHERE session_id=%s AND user_id=%s AND finished = FALSE
@@ -740,30 +942,27 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             total = len(p['picked'])
             correct = len(p['solved'])
             pts = sum(p['solved'].values())
-            if elapsed < MIN_SECS_PER_ROUND * total:
+            if elapsed < MIN_SECS_PER_ROUND * correct:       # skipping quickly is fine, solving that fast is not
                 return bad('That was too fast to be real')
         else:
-            moves = body.get('moves')
-            n = p.get('pairs_n') or MEMORY_PAIRS
+            n = len(p.get('stories', []))
             total, correct = n, n
-            pts = score_memory(moves, n) if isinstance(moves, int) and moves < 500 else None
-            if pts is None or elapsed < n * 2:
+            pts = score_memory(p.get('moves', 0), n) if n else None
+            if pts is None or elapsed < n:
                 return bad('Invalid result')
-        pts = int(round(pts * LEVEL_MULT.get(p.get('level'), 1.0)))      # harder level, more points
+        daily = p.get('level') == 'daily'
+        mult = DAILY_MULT if daily else LEVEL_MULT.get(p.get('level'), 1.0)
+        pts = int(round(pts * mult))                                  # harder level, more points
+        bonus = speed_bonus(game, pts, correct, elapsed)
+        pts += bonus
 
         today_n = db_fetch_one("SELECT COUNT(*) AS n FROM game_scores WHERE user_id=%s "
                                "AND played_at::date = CURRENT_DATE", (uid,))
-        if int(today_n['n']) >= DAILY_PLAY_CAP:
-            pts = 0
+        if int(today_n['n']) >= DAILY_PLAY_CAP and not daily:
+            pts = bonus = 0
 
-        profile_row(uid)
-        if pts:
-            db_execute(f"INSERT INTO game_scores (user_id, game, points, correct, total, secs, week_start, event_id) "
-                       f"VALUES (%s,%s,%s,%s,%s,%s,{WEEK_START_SQL},%s)",
-                       (uid, game, pts, correct, total, elapsed, p.get('event_id')))
-        db_execute("UPDATE game_profiles SET total_points = total_points + %s, games_played = games_played + 1 "
-                   "WHERE user_id=%s", (pts, uid))
-        return jsonify({'success': True, 'points': pts, 'correct': correct, 'total': total,
+        record_score(uid, game, pts, correct, total, elapsed, p.get('event_id'))
+        return jsonify({'success': True, 'points': pts, 'bonus': bonus, 'correct': correct, 'total': total,
                         'secs': elapsed, 'hints': len(p.get('hinted', []))})
 
     @app.route('/api/mini-app/games/leaderboard', methods=['GET'])
@@ -801,11 +1000,12 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         uid, err = who()
         if err:
             return err
-        rows = bank('name')
-        if not rows:
+        r = daily_row()
+        if not r:
             return jsonify({'success': True, 'data': None})
-        r = rows[db_fetch_one("SELECT (CURRENT_DATE - DATE '2024-01-01') AS d")['d'] % len(rows)]
-        return jsonify({'success': True, 'data': {'clue': r['clue'], 'book': r['book']}})
+        done = db_fetch_one("SELECT 1 AS x FROM game_sessions WHERE user_id=%s AND daily_date=CURRENT_DATE "
+                            "AND finished", (uid,))
+        return jsonify({'success': True, 'data': {'clue': r['clue'], 'book': r['book'], 'done': bool(done)}})
 
     # ---------------- admin: question bank (always admin-only, even when the games are public)
     def admin():

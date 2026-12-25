@@ -451,6 +451,13 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
 @keyframes aNod{0%,100%{transform:none}50%{transform:translateY(9px) scale(1.02,.95)}}
 @keyframes aBreathe{0%,100%{transform:none}50%{transform:scale(1.03,1.05)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+body[data-s="scramble"] #buddy:not(.top), body[data-s="verse"] #buddy:not(.top) { bottom: calc(176px + var(--safe-bot)); }
+section.screen.loading > :not(.ghead):not(.ld){display:none!important}
+.ld{display:flex;flex-direction:column;align-items:center;gap:14px;padding:48px 16px;text-align:center;font-weight:800}
+.ld img{width:140px;height:auto}
+.ld p{margin:0}
+.ld button{width:100%;max-width:240px;font-size:18px}
+body:has(.screen.loading) #buddy{opacity:0}
 </style>
 </head>
 <body>
@@ -524,7 +531,7 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
         <div class="bubble" id="bubble">ሰላም! ዛሬ እንጫወት?</div>
       </div>
       <p class="ask toon">ዛሬ ምን እንጫወት?</p>
-      <button class="daily" data-play="scramble">
+      <button class="daily" data-daily>
         <span style="flex:1;min-width:0"><span class="k" style="display:block">የዕለቱ ፈተና</span><span class="q" style="display:block" id="dailyQ">ኢየሱስን ለማየት ዛፍ ላይ የወጣውን ሰው ስም አስተካክል</span></span>
         <span class="plus pulse">+50</span>
       </button>
@@ -593,7 +600,7 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
         <h3 class="toon">እንዴት ይወዳደራሉ?</h3>
         <div class="gstep"><b>1</b><span>ከታች አንድ ጨዋታ ይምረጡና ይጫወቱ። ሁሉም ተወዳዳሪ ተመሳሳይ ጥያቄዎችን ያገኛል።</span></div>
         <div class="gstep"><b>2</b><span>እያንዳንዱን ጨዋታ መጫወት የሚችሉት <b style="all:unset;font-weight:700">አንድ ጊዜ ብቻ</b> ነው። ከጀመሩ በኋላ ቢያቋርጡም እንደተጫወቱ ይቆጠራል፤ ስለዚህ ተረጋግተው ይጀምሩ።</span></div>
-        <div class="gstep"><b>3</b><span>የሁሉም ጨዋታዎች ነጥብ ይደመራል፤ ስለዚህ ሁሉንም ይጫወቱ። እኩል ከሆነ በፍጥነት የጨረሰ ያሸንፋል።</span></div>
+        <div class="gstep"><b>3</b><span>ፈጥነው ከጨረሱ እስከ 50% ተጨማሪ ነጥብ ያገኛሉ። የሁሉም ጨዋታዎች ነጥብ ይደመራል፤ ስለዚህ ሁሉንም ይጫወቱ። እኩል ከሆነ በፍጥነት የጨረሰ ያሸንፋል።</span></div>
         <div class="gstep"><b>4</b><span>ውድድሩ ሲያልቅ 1ኛ–3ኛ የወጡት በቻናሉ ይታወቃሉ፤ ሽልማቱን ለመስጠት እናገኝዎታለን። 🎁</span></div>
       </div>
       <h3 class="toon" style="margin:0 0 12px;font-size:22px;text-align:center" id="esPick">ጨዋታ ይምረጡ</h3>
@@ -614,7 +621,7 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
     <!-- SCRAMBLE -->
     <section id="s-scramble" class="screen hidden">
       <div class="ghead"><button class="g3d blue round" data-go="hub" aria-label="ተመለስ">‹</button><span class="gtitle toon">ስሙን አስተካክል</span><span class="chip">⏱ <span id="scTime">0:00</span></span></div>
-      <div><div class="row toon-sm ethi" style="font-size:13px;margin-bottom:6px"><span id="scRound"></span><span>ደረጃ፡ ጀማሪ</span></div><div class="bar"><i id="scBar"></i></div></div>
+      <div><div class="row toon-sm ethi" style="font-size:13px;margin-bottom:6px"><span id="scRound"></span><span id="scLv"></span></div><div class="bar"><i id="scBar"></i></div></div>
       <div class="panel"><div class="lbl ethi">💡 ፍንጭ</div><div id="scClue" class="ethi toon-sm" style="font-size:20px;line-height:1.55;margin:6px 0"></div><div id="scMeta" class="ethi" style="font-size:13px;color:#DCE6FF"></div></div>
       <div id="scMsg" class="msg n">ፊደላቱን በቅደም ተከተል ይንኩ</div>
       <div id="scSlots" class="letters"></div>
@@ -630,7 +637,7 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
     <section id="s-memory" class="screen hidden">
       <div class="ghead"><button class="g3d blue round" data-go="hub" aria-label="ተመለስ">‹</button><span class="gtitle toon">የትውስታ ጨዋታ</span><span style="width:52px"></span></div>
       <div class="grid3">
-        <div class="stat"><span>ጥንድ</span><b><span id="mPairs">0</span>/6</b></div>
+        <div class="stat"><span>ጥንድ</span><b><span id="mPairs">0</span>/<span id="mTotal">6</span></b></div>
         <div class="stat"><span>እንቅስቃሴ</span><b id="mMoves">0</b></div>
         <div class="stat"><span>ጊዜ</span><b id="mTime">0:00</b></div>
       </div>
@@ -640,15 +647,16 @@ body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse
 
     <!-- VERSE -->
     <section id="s-verse" class="screen hidden">
-      <div class="ghead"><button class="g3d blue round" data-go="hub" aria-label="ተመለስ">‹</button><span class="gtitle toon">ጥቅሱን አቀናብር</span><span class="chip">⭐ +40</span></div>
-      <div><div class="row toon-sm ethi" style="font-size:13px;margin-bottom:6px"><span id="vRound"></span><span>ደረጃ፡ ቀላል</span></div><div class="bar"><i id="vBar"></i></div></div>
+      <div class="ghead"><button class="g3d blue round" data-go="hub" aria-label="ተመለስ">‹</button><span class="gtitle toon">ጥቅሱን አቀናብር</span><span class="chip">⏱ <span id="vTime">0:00</span></span></div>
+      <div><div class="row toon-sm ethi" style="font-size:13px;margin-bottom:6px"><span id="vRound"></span><span id="vPts"></span><span id="vLv"></span></div><div class="bar"><i id="vBar"></i></div></div>
       <div id="vRef" class="toon" style="font-size:28px;text-align:center;font-family:'Noto Sans Ethiopic';font-weight:900"></div>
       <div id="vBoard" class="panel board"></div>
       <div id="vMsg" class="msg n">ቃላቱን በቅደም ተከተል ይንኩ</div>
       <div id="vPool" class="board" style="min-height:0;justify-content:center"></div>
-      <div class="actions" style="grid-template-columns:1fr 1fr 1.4fr">
+      <div class="actions" style="grid-template-columns:1fr 1fr 1fr 1.4fr">
         <button class="g3d blue" id="vUndo">↶ ተመለስ</button>
         <button class="g3d purple" id="vHint">💡 5💎</button>
+        <button class="g3d blue" id="vSkip">ዝለል »</button>
         <button class="g3d green" id="vCheck">አረጋግጥ</button>
       </div>
     </section>
@@ -742,18 +750,24 @@ const today = new Date().toISOString().slice(0,10);
 const store = { get(k){ try { return JSON.parse(localStorage.getItem('cvg_'+k)); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem('cvg_'+k, JSON.stringify(v)); } catch(e){} } };
 let streak = store.get('streak') || { days: 0, last: null };
+// gems are kept between visits; hearts too, and they refill every new day
+const wallet = store.get('wallet');
+if (wallet) { gems = wallet.gems; hearts = wallet.day === today ? wallet.hearts : 5; }
 // Every call is authenticated by Telegram's signed initData; the server decides who the player is
 // and what vent name to show. The page never sends a user id or a name.
 const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path, body){
+  const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 25000);
   try {
     const r = await fetch('/api/mini-app/games/' + path, {
+      signal: stop.signal,
       method: body ? 'POST' : 'GET',
       headers: Object.assign({ 'X-Telegram-Init-Data': (tg && tg.initData) || '' }, body ? { 'Content-Type': 'application/json' } : {}),
       body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
     return r.ok && j.success ? j : { success: false, error: j.error || 'error' };
   } catch (e) { return { success: false, error: 'network' }; }
+  finally { clearTimeout(limit); }
 }
 let prof = {};
 async function loadProfile(){
@@ -828,7 +842,7 @@ function renderBoard(){
 }
 function syncTabs(){ document.querySelectorAll('#bTabs button').forEach(b => b.classList.toggle('on', b.dataset.b === boardTab)); }
 document.addEventListener('click', e => { const b = e.target.closest('#bTabs [data-b]'); if (!b) return; boardTab = b.dataset.b; syncTabs(); renderBoard(); });
-function refreshBar(){ $('gems').textContent = gems; $('hearts').textContent = hearts >= 5 ? 'FULL' : hearts + '/5';
+function refreshBar(){ store.set('wallet', { gems, hearts, day: today }); $('gems').textContent = gems; $('hearts').textContent = hearts >= 5 ? 'FULL' : hearts + '/5';
   $('streakLbl').textContent = Math.min(streak.days,7) + '/7'; $('giftLbl').textContent = store.get('gift') === today ? '✓' : 'ስጦታ';
   document.body.classList.toggle('gift-taken', store.get('gift') === today); if (prof.name !== undefined) renderProfile(); }
 function toast(t){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 1800); }
@@ -841,7 +855,11 @@ function sheet(html){
 const LV = { easy: ['🌱', 'ቀላል', 1], medium: ['🔥', 'መካከለኛ', 1.5], hard: ['🦁', 'ከባድ', 2] };
 let LEVEL = 'medium';
 const LVTXT = { easy: 'ለማሞቅ — ቀላል ጥያቄዎች', medium: 'ጥሩ ሚዛን — ትንሽ ያስቡ', hard: 'ለጎበዞች — ከባድ ጥያቄዎች' };
-function startNote(j){ if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
+let DAILY = false;
+const levelName = (l) => l === 'daily' ? '📅 የዕለቱ ፈተና' : 'ደረጃ፡ ' + (LV[l] || LV.medium)[1];
+function startNote(j){ $('scLv').textContent = levelName(j.level); $('vLv').textContent = levelName(j.level);
+  $('vPts').textContent = '⭐ +' + Math.round(40 * (j.mult || 1));
+  if (j.event) toast('🏆 ' + j.event + ' — ይህ ጨዋታ ይቆጠራል!');
   else if (LV[j.level]) toast(`${LV[j.level][0]} ${LV[j.level][1]} · ነጥብ ×${LV[j.level][2]}`); }
 function pickLevel(game){
   const cards = game === 'memory' ? { easy: 8, medium: 12, hard: 16 } : null;
@@ -850,6 +868,7 @@ function pickLevel(game){
   s.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { LEVEL = b.dataset.lv; s.remove(); EVPLAY = false; show(game); });
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) pickLevel(b.dataset.play); });
+document.addEventListener('click', e => { if (!e.target.closest('[data-daily]')) return; EVPLAY = false; DAILY = true; show('scramble'); });
 const ACTIONS = {
   soon(){ toast('🔒 ይህ ጨዋታ በቅርቡ ይመጣል!'); say('ተጨማሪ ጨዋታዎች በቅርቡ! 🔒'); },
   stars(){ show('board'); },
@@ -891,7 +910,7 @@ async function gate(){
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.success) { if (j.can_edit) $('qAdmin').classList.remove('hidden');
       loadEvent();
-      api('daily').then(d => { if (d.success && d.data) $('dailyQ').textContent = d.data.clue; });
+      loadDaily();
       await Promise.all([loadProfile(), introDone]); $('gate').classList.add('hidden'); $('main').classList.remove('hidden'); show('hub'); setTimeout(() => say('ሰላም! ዛሬ እንጫወት?'), 600); return; }
     await introDone;
     $('gateMsg').innerHTML = '<span class="toon" style="font-size:22px">ጨዋታዎች በቅርቡ ይመጣሉ!</span><br><span style="font-size:14px">ይህ ክፍል አሁን ለአስተዳዳሪዎች ብቻ ነው።</span>';
@@ -906,6 +925,9 @@ function show(name){
   if (name === 'locked') { ACTIONS.soon(); name = 'hub'; }
   if (name === 'results-tab') name = 'board';
   clearInterval(timer);
+  run++;                                            // anything still loading for the old screen is dropped
+  document.querySelectorAll('section.screen .ld').forEach(e => e.remove());
+  document.querySelectorAll('section.screen').forEach(s => s.classList.remove('loading'));
   document.querySelectorAll('section.screen').forEach(s => s.classList.add('hidden'));
   $('s-' + name).classList.remove('hidden');
   document.body.dataset.s = name;
@@ -925,22 +947,45 @@ function show(name){
   if (name === 'memory') begin(Memory);
   if (name === 'verse') begin(Verse);
 }
+// While the server prepares a game the screen says so; if it fails there is a retry, never a blank page.
+let run = 0;
 async function begin(G){
-  const ok = await G.start();
-  if (ok === false || typeof ok === 'string') { hearts++; played--; refreshBar(); toast(typeof ok === 'string' ? ok : 'መገናኘት አልተቻለም። እንደገና ይሞክሩ።'); show(EV && typeof ok === 'string' ? 'event' : 'hub'); }
+  const my = run, name = document.body.dataset.s, asEvent = EVPLAY, asDaily = DAILY, sec = $('s-' + name);
+  const box = document.createElement('div'); box.className = 'ld';
+  box.innerHTML = '<img src="/static/images/lami-think.webp?v=3" alt=""><p>ጨዋታው እየተዘጋጀ ነው…</p>';
+  sec.classList.add('loading'); sec.appendChild(box);
+  let ok;
+  try { ok = await G.start(); } catch (e) { console.error(e); ok = false; }
+  if (my !== run) return;                           // the player already left this screen
+  if (ok === false || typeof ok === 'string') {
+    clearInterval(timer); hearts++; played--; refreshBar();
+    box.innerHTML = `<img src="/static/images/lami-sad.webp?v=3" alt=""><p>${esc(typeof ok === 'string' ? ok : 'መገናኘት አልተቻለም። እንደገና ይሞክሩ።')}</p>` +
+      (typeof ok === 'string' ? '' : '<button class="g3d green ethi" data-retry>እንደገና ሞክር</button>') +
+      '<button class="g3d blue ethi" data-leave>ተመለስ</button>';
+    const retry = box.querySelector('[data-retry]');
+    if (retry) retry.onclick = () => { EVPLAY = asEvent; DAILY = asDaily; show(name); };
+    box.querySelector('[data-leave]').onclick = () => show(asEvent ? 'event' : 'hub');
+    return;
+  }
+  box.remove(); sec.classList.remove('loading');
 }
+function loadDaily(){ api('daily').then(d => { if (d.success && d.data) $('dailyQ').textContent = (d.data.done ? '✓ ' : '') + d.data.clue; }); }
 // Ends a game: the server totals the rounds it checked itself and returns the official points.
+let handedIn = null;
 async function finish(game, sid, extra){
+  if (handedIn === sid) return; handedIn = sid;          // a double tap must not hand in twice
   clearInterval(timer);
   const j = await api('submit', Object.assign({ session_id: sid }, extra || {}));
   if (EV) loadEvent();
   if (!j.success) { toast(j.error === 'network' ? 'መገናኘት አልተቻለም' : 'ውጤቱ አልተመዘገበም'); results(game, 0, 1, 0, 0, 0); return; }
   results(game, j.correct, j.total, j.points, j.secs, j.hints);
-  loadProfile();
+  if (j.bonus) $('rSub').textContent += ' (⚡ ፍጥነት +' + j.bonus + ')';
+  loadProfile(); loadDaily();
 }
 document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { EVPLAY = false; show(g.dataset.go); } });
 if (tg && tg.BackButton) tg.BackButton.onClick(() => show('hub'));
-function startClock(el){ let t = 0; el.textContent = fmt(0); timer = setInterval(() => { t++; el.textContent = fmt(t); }, 1000); return () => t; }
+function startClock(el){ const from = Date.now(), t = () => Math.floor((Date.now() - from) / 1000); el.textContent = fmt(0);
+  clearInterval(timer); timer = setInterval(() => { el.textContent = fmt(t()); }, 500); return t; }
 
 function results(game, correct, total, pts, secs, hints, boardOnly){
   if (!boardOnly) lastGame = game;
@@ -962,15 +1007,18 @@ function results(game, correct, total, pts, secs, hints, boardOnly){
   show('results');
   if (!boardOnly && stars >= 2) confetti();
 }
-$('rAgain').onclick = () => show(lastGame);
+$('rAgain').onclick = () => { EVPLAY = false; show(lastGame); };
 
 // ---------- 1. Fix the name ----------
 // Questions come from the server (/games/start) WITHOUT answers; the server checks every round.
 const Scramble = {
   async start(){
-    const j = await api('start', { game: 'scramble', event: EVPLAY, level: LEVEL }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; startNote(j);
+    const daily = DAILY; DAILY = false;
+    const my = run, j = await api('start', { game: 'scramble', event: EVPLAY, level: LEVEL, daily }); if (my !== run) return; EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; startNote(j);
     this.sid = j.session_id; this.Q = j.questions;
-    this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = startClock($('scTime')); this.load();
+    this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = startClock($('scTime'));
+    if ((j.solved || []).length) { finish('scramble', this.sid); return; }   // solved earlier, only the hand-in was missing
+    this.load();
   },
   load(){
     const q = this.Q[this.i];
@@ -1023,40 +1071,36 @@ $('scHint').onclick = async () => {
 $('scNext').onclick = () => Scramble.next();
 
 // ---------- 2. Memory ----------
-const PAIRS = [
-  ['daniel','ዳንኤል','የአንበሶች ጉድጓድ'], ['noah','ኖኅ','መርከብ ሠራ'], ['jonah','ዮናስ','በዓሣ ሆድ ሦስት ቀን'],
-  ['david','ዳዊት','ጎልያድን ድል ነሣ'], ['esther','አስቴር','ሕዝቧን አዳነች'], ['moses','ሙሴ','ባሕሩን ከፈለ']
-];
+// Cards are dealt face down; the server holds the faces and counts the moves (/games/flip).
 const Memory = {
   async start(){
-    const j = await api('start', { game: 'memory', event: EVPLAY, level: LEVEL }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; startNote(j);
-    this.sid = j.session_id; this.pairs = (j.pairs && j.pairs.length) ? j.pairs : PAIRS;
-    this.cards = shuffle(this.pairs.flatMap(p => [{k:p[0],t:p[1],kind:'P'},{k:p[0],t:p[2],kind:'S'}]));
+    const my = run, j = await api('start', { game: 'memory', event: EVPLAY, level: LEVEL }); if (my !== run) return; EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; startNote(j);
+    this.sid = j.session_id; this.cards = Array.from({ length: j.cards }, () => ({}));
     this.up = []; this.matched = []; this.moves = 0; this.lock = false; this.elapsed = startClock($('mTime')); this.render();
   },
   render(){
     const n = this.cards.length; $('mGrid').style.gridTemplateColumns = `repeat(${n <= 8 ? 2 : n <= 12 ? 3 : 4},minmax(0,1fr))`; $('mGrid').classList.toggle('dense', n > 12);
     $('mGrid').innerHTML = this.cards.map((c,i) => {
-      const m = this.matched.includes(c.k), up = m || this.up.includes(i);
-      return `<button class="card${up?' up':''}${m?' m':''}" data-i="${i}" aria-label="${up?c.t:'የተደበቀ ካርድ '+(i+1)}">${up?`<small style="color:${m?'#E8C97A':c.kind==='P'?'#6B5316':'#4A4A4A'}">${c.kind==='P'?'ሰው':'ታሪክ'}</small><b>${c.t}</b>`:'<img src="/static/images/vent%20logo.png" class="vlogo" alt="">'}</button>`;
+      const m = this.matched.includes(i), up = m || this.up.includes(i);
+      return `<button class="card${up?' up':''}${m?' m':''}" data-i="${i}" aria-label="${up?esc(c.t):'የተደበቀ ካርድ '+(i+1)}">${up?`<small style="color:${m?'#0B4D14':c.kind==='P'?'#6B5316':'#4A4A4A'}">${c.kind==='P'?'ሰው':'ታሪክ'}</small><b>${esc(c.t)}</b>`:'<img src="/static/images/vent%20logo.png" class="vlogo" alt="">'}</button>`;
     }).join('');
-    $('mPairs').textContent = this.matched.length; $('mMoves').textContent = this.moves;
-    const done = this.matched.length === this.pairs.length, m = $('mMsg');
+    $('mPairs').textContent = this.matched.length / 2; $('mTotal').textContent = n / 2; $('mMoves').textContent = this.moves;
+    const done = n > 0 && this.matched.length === n, m = $('mMsg');
     m.className = done ? 'msg ok' : 'msg n';
     m.textContent = done ? 'ሁሉንም ጥንዶች አገኙ! 🎉' : 'እያንዳንዱን ሰው ከሚታወቅበት ታሪክ ጋር ያጣምሩ';
   },
-  tap(i){
-    const c = this.cards[i];
-    if (this.lock || this.matched.includes(c.k) || this.up.includes(i)) return;
-    this.up.push(i); this.render();
-    if (this.up.length < 2) return;
-    this.moves++; this.lock = true;
-    const [a,b] = this.up.map(x => this.cards[x]);
-    if (a.k === b.k) {
-      setTimeout(() => { this.matched.push(a.k); this.up = []; this.lock = false; haptic('success'); this.render();
-        if (this.matched.length === this.pairs.length) { clearInterval(timer); const mv = this.moves;
-          setTimeout(async () => { await finish('memory', this.sid, { moves: mv }); }, 900); } }, 400);
-    } else setTimeout(() => { this.up = []; this.lock = false; this.render(); }, 900);
+  async tap(i){
+    if (this.lock || this.matched.includes(i) || this.up.includes(i)) return;
+    this.lock = true; const sid = this.sid;
+    const j = await api('flip', { session_id: sid, card: i });
+    if (this.sid !== sid) return;                       // a new game started meanwhile
+    if (!j.success) { this.lock = false; toast(j.error === 'network' || j.error === 'error' ? 'መገናኘት አልተቻለም። እንደገና ይሞክሩ።' : j.error); return; }
+    this.cards[i] = { t: j.text, kind: j.kind }; this.up.push(i); this.moves = j.moves; this.render();
+    if (j.match === undefined) { this.lock = false; return; }
+    if (j.match) {
+      setTimeout(() => { if (this.sid !== sid) return; this.matched.push(j.first, i); this.up = []; this.lock = false; haptic('success'); this.render();
+        if (j.done) { clearInterval(timer); setTimeout(() => finish('memory', sid), 900); } }, 400);
+    } else { buddy('think', 'tilt', 1100); setTimeout(() => { if (this.sid !== sid) return; this.up = []; this.lock = false; this.render(); }, 900); }
   }
 };
 $('mGrid').onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) Memory.tap(+b.dataset.i); };
@@ -1064,15 +1108,15 @@ $('mGrid').onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) Mem
 // ---------- 3. Verse puzzle ----------
 const Verse = {
   async start(){
-    const j = await api('start', { game: 'verse', event: EVPLAY, level: LEVEL }); EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; startNote(j);
+    const my = run, j = await api('start', { game: 'verse', event: EVPLAY, level: LEVEL }); if (my !== run) return; EVPLAY = false; if (!j.success) return j.error && j.error !== 'network' && j.error !== 'error' ? j.error : false; startNote(j);
     this.sid = j.session_id; this.Q = j.questions;
-    this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = (() => { const s = Date.now(); return () => Math.round((Date.now()-s)/1000); })(); this.load();
+    this.i = 0; this.correct = 0; this.pts = 0; this.hints = 0; this.elapsed = startClock($('vTime')); this.load();
   },
   load(){
     const v = this.Q[this.i]; this.placed = []; this.done = false; this.pending = false;
     this.order = v.words.map((_,k)=>k);
     $('vRef').textContent = v.ref; $('vRound').textContent = 'ጥቅስ ' + (this.i+1) + ' ከ' + this.Q.length;
-    $('vBar').style.width = (this.i / this.Q.length * 100) + '%'; $('vCheck').textContent = 'ጥቅሱን አረጋግጥ'; this.render('n','ቃላቱን በቅደም ተከተል ይንኩ');
+    $('vBar').style.width = (this.i / this.Q.length * 100) + '%'; $('vCheck').textContent = 'አረጋግጥ'; this.render('n','ቃላቱን በቅደም ተከተል ይንኩ');
   },
   render(cls, text){
     const v = { w: this.Q[this.i].words };
@@ -1113,6 +1157,7 @@ $('vHint').onclick = async () => {
   V.render('n', 'ፍንጭ፡ ቀጣዩ ቃል ተቀምጧል');
 };
 $('vCheck').onclick = () => Verse.check();
+$('vSkip').onclick = () => { const V = Verse; if (V.pending || V.done) return; V.i++; if (V.i >= V.Q.length) { V.done = true; V.i--; finish('verse', V.sid); } else V.load(); };
 
 
 // ---------- Lami's reactions: a different face and movement for each event ----------
@@ -1156,12 +1201,6 @@ document.addEventListener('pointerdown', wake, true);
 // answers
 const baseHaptic = haptic;
 haptic = t => { baseHaptic(t); if (t === 'success') buddy(...pick([['joy','jump'], ['wink','wiggle'], ['joy','spin']])); else if (t === 'error') buddy(...pick([['sad','shake'], ['wow','shake']])); };
-const baseTap = Memory.tap;
-Memory.tap = function(i){
-  const before = this.moves; baseTap.call(this, i);
-  if (this.moves !== before && this.cards[this.up[0]].k !== this.cards[this.up[1]].k) buddy('think', 'tilt', 1100);
-};
-
 // buttons: hints, gifts, gems, hearts, locked games
 document.addEventListener('click', e => {
   const t = s => e.target.closest(s);
