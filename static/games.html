@@ -540,11 +540,11 @@ body:has(.screen.loading) #buddy{opacity:0}
         <button class="game" data-play="scramble"><span class="gi"><span class="n">1</span><span class="box" style="background:linear-gradient(180deg,#FFF3B8,#FFD966);transform:rotate(-3deg)"><svg class="art" viewBox="0 0 200 220" role="img" aria-label="Lami the lamb with a letter block"><use href="#c-scr"/></svg></span></span><span class="nm">ስሙን አስተካክል</span></button>
         <button class="game" data-play="verse"><span class="gi"><span class="n" style="animation-delay:-1s">2</span><span class="box" style="background:linear-gradient(180deg,#FFE0EE,#FFB3D3);transform:rotate(3deg)"><svg class="art" style="animation-delay:-.8s" viewBox="0 0 200 220" role="img" aria-label="Oli the owl reading"><use href="#c-verse"/></svg></span></span><span class="nm">ጥቅሱን አቀናብር</span></button>
         <button class="game" data-play="memory"><span class="gi"><span class="n" style="animation-delay:-2s">3</span><span class="box" style="background:linear-gradient(180deg,#CFEFFF,#9DD6FA);transform:rotate(-2deg)"><svg class="art" style="animation-delay:-1.6s" viewBox="0 0 200 220" role="img" aria-label="Leo the lion cub with cards"><use href="#c-memory"/></svg></span></span><span class="nm">ትውስታ</span></button>
+        <button class="game" data-surf><span class="gi"><span class="n" style="animation-delay:-1.5s">4</span><span class="box" style="background:linear-gradient(180deg,#B8F0E4,#5CC9D6);transform:rotate(2deg);overflow:hidden"><img class="art" src="/static/images/lami-surf.webp" alt="" style="object-fit:contain"></span></span><span class="nm">ላሚ ሰርፍ</span></button>
       </div>
       <p class="sect toon off">🔒 በቅርቡ</p>
       <div class="games soon">
         <button class="game off" data-act="soon" aria-disabled="true"><span class="gi"><span class="box" style="background:#E6E6E6"><svg class="art" viewBox="0 0 200 220" aria-hidden="true"><use href="#c-dove"/></svg><i class="lk">🔒</i></span></span><span class="nm">በቅርቡ</span></button>
-        <button class="game off" data-act="soon" aria-disabled="true"><span class="gi"><span class="box" style="background:#E6E6E6"><svg class="art" viewBox="0 0 200 220" aria-hidden="true"><use href="#c-whale"/></svg><i class="lk">🔒</i></span></span><span class="nm">በቅርቡ</span></button>
         <button class="game off" data-act="soon" aria-disabled="true"><span class="gi"><span class="box" style="background:#E6E6E6"><svg class="art" viewBox="0 0 200 220" aria-hidden="true"><use href="#c-rooster"/></svg><i class="lk">🔒</i></span></span><span class="nm">በቅርቡ</span></button>
       </div>
     </section>
@@ -868,6 +868,15 @@ function pickLevel(game){
   s.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { LEVEL = b.dataset.lv; s.remove(); EVPLAY = false; show(game); });
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) pickLevel(b.dataset.play); });
+// Lami Surf is its own page, laid over this one so the Telegram sign-in stays the same
+function closeSurf(){ const f = $('surfFrame'); if (!f) return; f.remove(); if (tg && tg.BackButton) tg.BackButton.hide(); loadProfile(); }
+window.closeSurf = closeSurf;
+window.surfRun = (take) => { if (hearts <= 0) return false; if (take) { hearts--; played++; refreshBar(); } return true; };   // one heart per ride, like the other games
+document.addEventListener('click', e => { if (!e.target.closest('[data-surf]')) return;
+  if (hearts <= 0) return ACTIONS.hearts();
+  const f = document.createElement('iframe'); f.id = 'surfFrame'; f.src = '/static/surf.html?v=1'; f.title = 'ላሚ ሰርፍ'; f.allow = 'autoplay';
+  f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:200;background:#06283f';
+  document.body.appendChild(f); if (tg && tg.BackButton) tg.BackButton.show(); });
 document.addEventListener('click', e => { if (!e.target.closest('[data-daily]')) return; EVPLAY = false; DAILY = true; show('scramble'); });
 const ACTIONS = {
   soon(){ toast('🔒 ይህ ጨዋታ በቅርቡ ይመጣል!'); say('ተጨማሪ ጨዋታዎች በቅርቡ! 🔒'); },
@@ -983,7 +992,7 @@ async function finish(game, sid, extra){
   loadProfile(); loadDaily();
 }
 document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (g) { EVPLAY = false; show(g.dataset.go); } });
-if (tg && tg.BackButton) tg.BackButton.onClick(() => show('hub'));
+if (tg && tg.BackButton) tg.BackButton.onClick(() => $('surfFrame') ? closeSurf() : show('hub'));
 function startClock(el){ const from = Date.now(), t = () => Math.floor((Date.now() - from) / 1000); el.textContent = fmt(0);
   clearInterval(timer); timer = setInterval(() => { el.textContent = fmt(t()); }, 500); return t; }
 

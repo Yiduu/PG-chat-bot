@@ -259,7 +259,9 @@ SCHEMA = [
 WEEK_START_SQL = "date_trunc('week', LOCALTIMESTAMP)::date"
 DAILY_MULT = 2.0            # the once-a-day challenge is worth double
 SPEED_BONUS_MAX = 0.5       # up to +50% for a fast finish
-SPEED_PAR = {'scramble': 30, 'verse': 60, 'memory': 10}   # seconds per name, verse or pair; slower earns no bonus
+SURF_POINTS = {'easy': 40, 'medium': 60, 'hard': 80}
+SURF_NO_HIT, SURF_COIN_MAX = 10, 10
+SPEED_PAR = {'scramble': 30, 'verse': 60, 'memory': 10, 'surf': 15}   # seconds per name, verse or pair; slower earns no bonus
 
 
 # ------------------------------------------------------------------ pure helpers (unit-testable)
@@ -420,6 +422,17 @@ def speed_bonus(game, pts, solved, secs):
     if par <= 0 or secs >= par:
         return 0
     return int(round(pts * SPEED_BONUS_MAX * (1 - secs / par)))
+
+
+def surf_points(level, words, ride, boss, hits, coins, won):
+    """Lami Surf is played on the phone, so these numbers come from the player's device. They are clamped
+    to what the verse allows, and the total can never pass the maximum for the level."""
+    clamp = lambda v, hi: max(0, min(hi, v)) if type(v) is int else 0
+    ride, boss = clamp(ride, words), clamp(boss, words)
+    base = SURF_POINTS.get(level, SURF_POINTS['medium'])
+    if won is True and ride == words and boss == words:
+        return base + (SURF_NO_HIT if hits == 0 else 0) + clamp(coins, SURF_COIN_MAX)
+    return int(base * (ride + boss) / (4 * words)) if words else 0      # a lost run is worth at most half
 
 
 def build_deck(pairs):
@@ -748,6 +761,21 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         return jsonify({'success': True, 'session_id': sid, 'questions': [question], 'solved': list(p['solved']),
                         'event': None, 'level': 'daily', 'mult': DAILY_MULT})
 
+    def start_surf(uid, level):
+        """Lami Surf: one verse from the bank. Practice and weekly board only, never a competition."""
+        rows = pick('verse', level, 1, protected_ids(), seen_by(uid))
+        if not rows:
+            return bad('No questions yet. Ask an admin to add some.', 503)
+        row = rows[0]
+        words = [w for w in verse_words(row['answer']) if any(c.isalnum() for c in w)]
+        sid = uuid.uuid4().hex
+        payload = {'picked': [row['id']], 'level': level, 'words': len(words),
+                   'letters': sum(c.isalnum() for w in words for c in w)}
+        db_execute("INSERT INTO game_sessions (session_id, user_id, game, payload) VALUES (%s,%s,'surf',%s)",
+                   (sid, uid, json.dumps(payload)))
+        mark_seen(uid, [row['id']])
+        return jsonify({'success': True, 'session_id': sid, 'ref': row['clue'], 'words': words, 'level': level})
+
     @app.route('/api/mini-app/games/start', methods=['POST'])
     def games_start():
         uid, err = who()
@@ -757,12 +785,15 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
         if req.get('daily'):
             return start_daily(uid)
         game = req.get('game')
-        if game not in GAMES:
+        if game not in GAMES and game != 'surf':
             return bad('Unknown game')
         n = db_fetch_one("SELECT COUNT(*) AS n FROM game_sessions WHERE user_id=%s "
                          "AND started_at > LOCALTIMESTAMP - interval '1 day'", (uid,))
         if int(n['n']) >= DAILY_PLAY_CAP * 3:
             return bad('Too many games today. Come back tomorrow!', 429)
+
+        if game == 'surf':
+            return start_surf(uid, req.get('level') if req.get('level') in LEVELS else 'medium')
 
         questions, picked, answers, pairs = [], [], [], []
         ev = None
@@ -944,6 +975,14 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
             pts = sum(p['solved'].values())
             if elapsed < MIN_SECS_PER_ROUND * correct:       # skipping quickly is fine, solving that fast is not
                 return bad('That was too fast to be real')
+        elif game == 'surf':
+            total = p['words']
+            correct = max(0, min(total, body['boss'])) if type(body.get('boss')) is int else 0
+            won = body.get('won') is True
+            if won and elapsed < p['letters']:          # riding and spelling a verse takes far longer than this
+                return bad('That was too fast to be real')
+            pts = surf_points(p['level'], total, body.get('ride'), body.get('boss'), body.get('hits'),
+                              body.get('coins'), won)
         else:
             n = len(p.get('stories', []))
             total, correct = n, n
@@ -952,8 +991,10 @@ def register(app, db_execute, db_fetch_one, db_fetch_all, verified_user, get_use
                 return bad('Invalid result')
         daily = p.get('level') == 'daily'
         mult = DAILY_MULT if daily else LEVEL_MULT.get(p.get('level'), 1.0)
+        if game == 'surf':
+            mult = 1.0                                                # SURF_POINTS already differ by level
         pts = int(round(pts * mult))                                  # harder level, more points
-        bonus = speed_bonus(game, pts, correct, elapsed)
+        bonus = 0 if game == 'surf' and body.get('won') is not True else speed_bonus(game, pts, correct, elapsed)
         pts += bonus
 
         today_n = db_fetch_one("SELECT COUNT(*) AS n FROM game_scores WHERE user_id=%s "
