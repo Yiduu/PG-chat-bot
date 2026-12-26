@@ -397,40 +397,26 @@ body.gift-taken .fbtn .dotp{display:none}
 .sheet p{color:#333}
 .toast{background:#111;border:0;color:#fff}
 
-/* loading screen */
-.load{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;min-height:100vh;min-height:100dvh;overflow:hidden}
-.load .lg{position:relative;width:150px;height:150px;margin-top:18vh}
-.load .halo{position:absolute;inset:-30px;border-radius:50%;background:conic-gradient(from 0deg,rgba(201,168,76,0) 0deg,rgba(201,168,76,.35) 40deg,rgba(201,168,76,0) 80deg,rgba(201,168,76,0) 180deg,rgba(201,168,76,.35) 220deg,rgba(201,168,76,0) 260deg);animation:spin 8s linear infinite}
-.load .ring{position:absolute;inset:0;border-radius:50%;border:4px solid #C9A84C;animation:ring 3.6s ease-out both}
-.load .disc{position:absolute;inset:0;border-radius:50%;background:#fff;overflow:hidden;box-shadow:0 14px 30px rgba(201,168,76,.35),0 0 0 6px #fff;animation:logoIn 3.6s cubic-bezier(.3,1.4,.5,1) both}
-.load .disc img{width:150px;height:150px;object-fit:cover;transform:scale(1.7)}
-.load h1{margin:30px 0 0;line-height:0}
-.load h1 img{width:min(300px,80vw);height:auto}
-.load .l{display:inline-block;animation:letter 3.6s cubic-bezier(.3,1.5,.5,1) both}
-.load .sub{margin:6px 0 0;font-size:16px;letter-spacing:3px;color:#6B5310;animation:lfade 3.6s ease-out both}
-.load .lw{position:absolute;bottom:135px;left:50%;margin-left:-90px;animation:lambIn 3.6s cubic-bezier(.3,1.3,.5,1) both}
-.load .lw svg{width:180px;height:210px;animation:lbob .8s ease-in-out infinite}
-.load .pg{position:absolute;bottom:70px;left:50px;right:50px;display:flex;flex-direction:column;align-items:center;gap:10px;animation:lfade 3.6s ease-out both}
-.load .track{width:100%;height:14px;border-radius:10px;background:#fff;border:3px solid #111;overflow:hidden}
-.load .fill{height:100%;border-radius:7px;background:linear-gradient(90deg,#E8C97A,#C9A84C);animation:lfill 3.6s ease-in-out both}
-.load .dot{animation:ldot 1s ease-in-out infinite}
-#gateMsg{font-size:15px;text-align:center;line-height:1.5}
-@keyframes logoIn{0%{transform:scale(0) rotate(-180deg);opacity:0}18%{transform:scale(1.15) rotate(10deg);opacity:1}26%,100%{transform:scale(1) rotate(0)}}
-@keyframes ring{0%,15%{transform:scale(.6);opacity:0}30%{opacity:.8}60%,100%{transform:scale(1.6);opacity:0}}
-@keyframes lambIn{0%,25%{transform:translateY(160px);opacity:0}38%{transform:translateY(-18px);opacity:1}46%{transform:translateY(0) scale(1.05,.95)}52%,100%{transform:translateY(0)}}
-@keyframes letter{0%,40%{transform:translateY(30px) scale(.5);opacity:0}52%{transform:translateY(-10px) scale(1.1);opacity:1}60%,100%{transform:translateY(0) scale(1);opacity:1}}
-@keyframes lfade{0%,55%{opacity:0;transform:translateY(8px)}68%,100%{opacity:1;transform:none}}
-@keyframes lfill{0%,20%{width:0}55%{width:62%}70%{width:70%}92%,100%{width:100%}}
-@keyframes ldot{0%,100%{opacity:.2}50%{opacity:1}}
-
+/* loading screen: the Vent Games poster, animated by /static/js/poster.js */
+.load{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;overflow:hidden;
+  background:linear-gradient(90deg,#FCD83D,#F6CB27,#DFB52F) top/100% 50% no-repeat,linear-gradient(90deg,#3860A2,#304B94,#2B337F) bottom/100% 50% no-repeat}
+.poster{position:relative;flex:none;width:min(100vw,calc(100vh * 1624 / 2296));width:min(100vw,calc(100dvh * 1624 / 2296));aspect-ratio:1624/2296;overflow:hidden;opacity:0;transition:opacity .3s;
+  -webkit-mask-image:linear-gradient(transparent,#000 5%,#000 94%,transparent);mask-image:linear-gradient(transparent,#000 5%,#000 94%,transparent)}
+.poster.on{opacity:1}
+.poster img,.poster canvas{position:absolute;display:block;pointer-events:none}
+.poster .pb,.poster .pw,.poster .ps{left:0;top:0;width:100%;height:100%}
+.poster .pl{left:20.690%;top:29.268%;width:59.544%;height:44.991%;transform-origin:60.4% 93.7%}
+.poster .d1{left:72.968%;top:12.413%;width:16.318%;height:8.493%}
+.poster .d2{left:11.084%;top:43.772%;width:8.929%;height:5.880%}
+#gateMsg{position:absolute;left:20px;right:20px;bottom:calc(20px + var(--safe-bot));padding:12px 16px;border-radius:18px;background:#fff;color:#111;font-size:15px;text-align:center;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+#gateMsg:empty{display:none}
 /* game screens have no top bar, so they keep the gap themselves */
 body[data-s="scramble"] .screen,body[data-s="memory"] .screen,body[data-s="verse"] .screen{padding-top:calc(10px + var(--safe-top))}
-.load .lg{margin-top:calc(14vh + var(--safe-top))}
 /* Lami's reactions: the face is swapped, the body movement is one of these */
 #buddy{position:fixed;right:2px;bottom:calc(84px + var(--safe-bot));width:104px;height:114px;z-index:60;pointer-events:none;overflow:visible;opacity:0;transform:translateY(130%);transition:transform .3s cubic-bezier(.3,1.5,.5,1),opacity .2s}
 #buddy.on{opacity:1;transform:none}
 #buddy.top{bottom:auto;top:calc(16px + var(--safe-top));right:calc(50% - 52px)}
-#mascot,#pLami,#bLami,#rLami,#lLami{overflow:visible}
+#mascot,#pLami,#bLami,#rLami{overflow:visible}
 [class*="a-"]>use{transform-box:view-box;transform-origin:100px 205px}
 .a-jump>use{animation:aJump .7s ease-out 2}
 .a-spin>use{animation:aSpin 1.1s cubic-bezier(.3,1.2,.5,1)}
@@ -501,14 +487,17 @@ body:has(.screen.loading) #buddy{opacity:0}
 
 <div class="app">
   <div id="gate" class="load">
-    <div class="lg"><div class="halo"></div><div class="ring"></div>
-      <div class="disc"><img src="/static/images/vent%20logo.png" alt="Christian Vent" width="150" height="150"></div></div>
-    <h1><img class="l" src="/static/images/games-title.webp?v=3" alt="ጨዋታዎች" width="900" height="265"></h1>
-    <p class="sub">CHRISTIAN VENT</p>
-    <div class="lw"><svg viewBox="0 0 200 220" role="img" aria-label="Lami the lamb" id="lLami"><use href="#lamb-sleep"/></svg></div>
-    <div class="pg"><div class="track"><div class="fill"></div></div>
-      <div id="gateMsg">እየተዘጋጀ ነው<span class="dot">.</span><span class="dot" style="animation-delay:.2s">.</span><span class="dot" style="animation-delay:.4s">.</span></div></div>
+    <div class="poster" id="poster" role="img" aria-label="Vent Games. Play, Reflect &amp; Grow in Faith!">
+      <img class="pb" src="/static/images/poster-bg.webp" alt="">
+      <canvas class="pw"></canvas>
+      <img class="d1" src="/static/images/poster-dove1.webp" alt="">
+      <img class="d2" src="/static/images/poster-dove2.webp" alt="">
+      <img class="pl" src="/static/images/poster-lami.webp" alt="">
+      <canvas class="ps"></canvas>
+    </div>
+    <div id="gateMsg"></div>
   </div>
+  <script src="/static/js/poster.js?v=1"></script>
 
   <div id="main" class="hidden" style="display:flex;flex-direction:column;flex:1">
     <div class="topbar">
@@ -910,7 +899,7 @@ refreshBar();
 
 // ---------- admin gate: the server checks Telegram's signed initData + is_admin ----------
 const INTRO_MS = 3600;   // the loading animation always plays in full before the hub opens
-const introDone = new Promise(r => setTimeout(r, INTRO_MS));
+const introDone = (window.posterReady || Promise.resolve()).then(() => new Promise(r => setTimeout(r, INTRO_MS)));
 async function gate(){
   const initData = (tg && tg.initData) || '';
   if (!initData) { await introDone; $('gateMsg').textContent = 'ይህን ገጽ ከቴሌግራም ቦት ውስጥ ይክፈቱ።'; return; }
@@ -1191,8 +1180,6 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 // On the hub react with the big mascot, anywhere else with the small one that slides in
 const lami = (face, move, ms) => document.body.dataset.s === 'hub' && !document.querySelector('.sheet-bg') ? react('mascot', face, move, ms) : buddy(face, move, ms);
 
-// loading page: asleep, startled awake, wink, then cheering
-[[1300,'wow','pop'], [2100,'wink','wiggle'], [2900,'joy','jump']].forEach(([t, f, m]) => setTimeout(() => react('lLami', f, m, 0), t));
 
 // tapping the mascot cycles through different reactions
 const TAPS = [['joy','jump'], ['wink','tilt'], ['wow','pop'], ['joy','spin'], ['think','nod']];
