@@ -3,11 +3,11 @@
 (() => {
   const gate = document.getElementById('gate'), stage = document.getElementById('poster');
   const q = s => stage.querySelector(s);
-  const bg = q('.pb'), lami = q('.pl'), d1 = q('.d1'), d2 = q('.d2'), water = q('.pw'), spray = q('.ps');
+  const bg = q('.pb'), lami = q('.pl'), d1 = q('.d1'), d2 = q('.d2'), top = q('.pt'), bottom = q('.pu'), water = q('.pw'), spray = q('.ps');
   const mask = new Image(); mask.src = '/static/images/poster-water.png';
   const loaded = img => img.decode().catch(() => {});
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const ready = Promise.race([Promise.all([bg, lami, d1, d2, mask].map(loaded)), new Promise(r => setTimeout(r, 6000))]);
+  const ready = Promise.race([Promise.all([bg, lami, d1, d2, top, bottom, mask].map(loaded)), new Promise(r => setTimeout(r, 6000))]);
   window.posterReady = ready;
 
   function initGL() {
@@ -47,7 +47,7 @@
   }
 
   ready.then(() => {
-    stage.classList.add('on');
+    stage.classList.add('on'); gate.classList.add('on');
     if (still) return;
     let drawWater = null; try { drawWater = initGL(); } catch (e) {}
     if (!drawWater) water.remove();
